@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Store, memoryBackend } from '../js/store.js';
+import { importSeed, buildPlan, commitPlan, openReviews } from '../js/apply.js';
+import { analyzeGroups, weightPoints, nutrition, groupKey, isComparable, previousFor, movingAverage, periodCompare } from '../js/stats.js';
+import { parseSetLine } from '../js/parser.js';
+
+async function fresh() { const s = new Store(memoryBackend()); await s.load(); await importSeed(s); return s; }
+
+test('初期データ: 体重27件・最新は11/23 63.1kg・差9.9kg', async () => {
+  const s = await fresh();
+  const pts = weightPoints(s.dayList());
+  assert.equal(pts.length, 27);
+  const last = pts.at(-1);
+  assert.equal(last.date, '2026-11-23'); assert.equal(last.w, 63.1);
+  assert.equal(Math.round((s.settings.targetWeight - last.w) * 10) / 10, 9.9);
+  assert.deepEqual(s.settings.restTimes, { '脚': 90, '体幹': 60 });
+});
+
+test('マルチプレス 11/16 と 11/20 は「前回と同じ」', async () => {
+  const s = await fresh();
+  const { info } = analyzeGroups(s.workoutList());
+  const e20 = s.workoutList().find(e => e.exercise === 'マルチプレス' && e.date === '2026-11-20');
+  const inf = info.get(e20.id);
+  assert.equal(inf.prev.date, '2026-11-16');
+  assert.equal(inf.cmp.same, true);
+  const e16 = s.workoutList().find(e => e.exercise === 'マルチプレス' && e.date === '2026-11-16');
+  assert.equal(info.get(e16.id).pbWeight, true);
+});
+
+test('再取り込みしても件数が増えない', async () => {
+  const s = await fresh();
+  const n = [s.workouts.size, s.cardio.size, s.days.size, s.proposals.length];
+  const r = await importSeed(s);
+  assert.equal(r.added, 0);
+  assert.deepEqual([s.workouts.size, s.cardio.size, s.days.size, s.proposals.length], n);
+});
+
+test('取り込み結果の件数', async () => {
+  const s = await fresh();
+  const r = s.importReport;
+  console.log(r.counts, r.detail, 'uncertain', r.uncertainEntries);
+  assert.equal(r.detail['体重'].imported, 27);
+  assert.ok(r.counts.review >= 14);
+  assert.equal(r.counts.skipped, 4);
+});
+
+test('?付き重量は比較・ベストから外れる / g単位は要確認', async () => {
+  const s = await fresh();
+  const lat = s.workoutList().find(e => e.exercise === 'ラットプルダウン' && e.date === '2026-11-05');
+  assert.equal(isComparable(lat), false);
+  const g = s.workoutList().find(e => e.exercise === 'マシンチェストプレス' && e.date === '2026-03-27');
+  assert.equal(g.unit, 'g'); assert.ok(g.review.length);
+  const prev = previousFor(s.workoutList(), { exercise: 'ラットプルダウン', unit: 'kg' }, '2026-11-23');
+  assert.equal(prev.date, '2026-08-19');
+});
+
+test('要確認を修正すると集計に反映される', async () => {
+  const s = await fresh();
+  const g = s.workoutList().find(e => e.exercise === 'マシンチェストプレス' && e.date === '2026-03-27');
+  let { info } = analyzeGroups(s.workoutList());
+  const a12 = s.workoutList().find(e => e.exercise === 'マシンチェストプレス' && e.date === '2026-04-12');
+  assert.equal(info.get(a12.id).prev.date, '2026-03-19');
+  await s.putWorkout({ ...g, unit: 'kg', review: null });
+  ({ info } = analyzeGroups(s.workoutList()));
+  assert.equal(info.get(a12.id).prev.date, '2026-03-27');
+  assert.ok(openReviews(s).length >= 1);
+});
+
+test('貼り付け → 保存で次回の比較対象になる', async () => {
+  const s = await fresh();
+  const plan = buildPlan(s, `11/23\n●マルチプレス\n25kg × 10回、40kg × 10回、55kg × 10回 × 3、55kg × 8回\n体重 63.0kg\n【食事】\n* プロテイン1杯（タンパク質21.8g）\n【昼】\n・鶏むね定食（たんぱく質35g）\n【歩数】\n8,200歩`, { today: '2026-11-23' });
+  const w = plan.items.find(i => i.kind === 'weight');
+  assert.ok(w.conflict); // 既存63.1と衝突 → 既定は保持
+  await commitPlan(s, plan);
+  assert.equal(s.day('2026-11-23').weight, 63.1);
+  assert.equal(s.day('2026-11-23').steps, 8200);
+  const prev = previousFor(s.workoutList(), { exercise: 'マルチプレス', unit: 'kg' }, '2026-11-25');
+  assert.equal(prev.date, '2026-11-23');
+  const { info } = analyzeGroups(s.workoutList());
+  const cmp = info.get(prev.id).cmp;
+  assert.equal(cmp.same, false); console.log(cmp);
+});
+
+test('プロテイン2つだけ → 39.8g', () => {
+  const s = new Store(memoryBackend());
+  const n = nutrition({ checks: { protein1: true, protein2: true }, meals: {} }, s.settings.checklist);
+  assert.equal(n.protein, 39.8); assert.equal(n.proteinPartial, false);
+  const n2 = nutrition({ checks: { protein1: true, nuts: true }, meals: { lunch: { text: 'プロテイン', protein: 20 } } }, s.settings.checklist);
+  assert.equal(n2.proteinPartial, true); assert.equal(n2.dup.length, 1);
+});
+
+test('セット表記', () => {
+  const r = parseSetLine('55kg × 10回、55kg × 8回');
+  assert.deepEqual(r.sets.map(x => [x.w, x.reps, x.n]), [[55, 10, 1], [55, 8, 1]]);
+  const r2 = parseSetLine('マルチプレス 55kg 10回 3セット');
+  assert.equal(r2.name, 'マルチプレス'); assert.equal(r2.sets[0].n, 3);
+});
+
+test('移動平均と期間比較', async () => {
+  const s = await fresh();
+  const pts = weightPoints(s.dayList());
+  const ma = movingAverage(pts);
+  console.log(ma.slice(-3));
+  const pc = periodCompare(pts, '2026-11-23', 7);
+  assert.equal(pc.insufficient, true);
+  const pc4 = periodCompare(pts, '2026-11-23', 28);
+  console.log(pc4);
+});

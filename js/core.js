@@ -1,0 +1,218 @@
+// アプリ共通：ルーティング・イベント・共通部品
+import { todayJST, esc, fmtNum, fmtDate } from './util.js';
+import { analyzeGroups, fmtSets, kindOf, volumeLabel, setCount, hasOpenReview, isComparable, nutrition } from './stats.js';
+
+export const ctx = { store: null, today: () => todayJST(), ui: {} };
+const routes = [];
+const actions = {};
+export function route(re, fn) { routes.push({ re, fn }); }
+export function on(name, fn) { actions[name] = fn; }
+export function go(hash, replace = false) {
+  if (replace) { history.replaceState(null, '', hash); render(); }
+  else if (location.hash === hash) render();
+  else location.hash = hash;
+}
+
+let analysisCache = null, analysisVer = -1, ver = 0;
+export function bump() { ver++; }
+export function analysis() {
+  const v = `${ver}:${ctx.store.rev}`;
+  if (analysisVer !== v || !analysisCache) { analysisCache = analyzeGroups(ctx.store.workoutList()); analysisVer = v; }
+  return analysisCache;
+}
+
+export function parseHash() {
+  const h = location.hash.replace(/^#/, '') || '/';
+  const [path, qs] = h.split('?');
+  return { path, q: new URLSearchParams(qs || '') };
+}
+
+const NAV = [
+  { href: '#/', key: 'home', label: '今日', icon: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>' },
+  { href: '#/history', key: 'history', label: '履歴', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
+  { href: '#/exercise', key: 'exercise', label: '種目別', icon: '<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>' },
+  { href: '#/body', key: 'body', label: '体重・食事', icon: '<path d="M4 19l5-6 4 3 7-9"/><circle cx="20" cy="7" r="1"/>' },
+];
+
+export async function render() {
+  const { path, q } = parseHash();
+  let out = null;
+  for (const r of routes) {
+    const m = path.match(r.re);
+    if (m) { out = await r.fn(m, q); break; }
+  }
+  if (!out) { location.hash = '#/'; return; }
+  const app = document.getElementById('app');
+  const back = out.back ? `<button class="iconbtn" data-act="back" data-to="${esc(out.back)}" aria-label="戻る">‹ 戻る</button>` : '';
+  app.innerHTML = `
+    <header class="topbar">${back}<h1>${out.title}</h1>${out.right || ''}</header>
+    <main id="main">${out.html}</main>
+    <nav class="bottomnav">${NAV.map(n => `<a href="${n.href}" class="${out.nav === n.key ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${n.icon}</svg>${n.label}</a>`).join('')}</nav>`;
+  if (!out.keepScroll) window.scrollTo(0, ctx.ui.scrollTo || 0);
+  ctx.ui.scrollTo = 0;
+  out.after?.();
+  renderTimer();
+}
+
+export function installEvents() {
+  document.addEventListener('click', (ev) => {
+    const el = ev.target.closest('[data-act]');
+    if (!el) return;
+    const fn = actions[el.dataset.act];
+    if (fn) { ev.preventDefault(); fn(el, ev); }
+  });
+  document.addEventListener('change', (ev) => {
+    const el = ev.target.closest('[data-change]');
+    if (el && actions[el.dataset.change]) actions[el.dataset.change](el, ev);
+  });
+  document.addEventListener('input', (ev) => {
+    const el = ev.target.closest('[data-input]');
+    if (el && actions[el.dataset.input]) actions[el.dataset.input](el, ev);
+  });
+  on('back', (el) => go(el.dataset.to || '#/'));
+  on('go', (el) => go(el.dataset.to));
+}
+
+let toastTimer = null;
+export function toast(msg) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+}
+
+// ---------- 休憩タイマー ----------
+let timer = null;
+export function startTimer(sec) {
+  timer = { end: Date.now() + sec * 1000, sec };
+  renderTimer();
+}
+function renderTimer() {
+  let el = document.querySelector('.timer');
+  if (!timer) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.className = 'timer'; document.body.appendChild(el); }
+  const left = Math.ceil((timer.end - Date.now()) / 1000);
+  if (left <= 0) {
+    el.classList.add('done');
+    el.innerHTML = `休憩終了 <button data-act="timer-close">閉じる</button>`;
+    if (!timer.buzzed) { timer.buzzed = true; navigator.vibrate?.([200, 100, 200]); }
+    return;
+  }
+  el.classList.remove('done');
+  el.innerHTML = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} <button data-act="timer-close">止める</button>`;
+}
+setInterval(() => { if (timer) renderTimer(); }, 500);
+on('timer-close', () => { timer = null; renderTimer(); });
+on('timer', (el) => startTimer(Number(el.dataset.sec)));
+
+// ---------- 共通部品 ----------
+export function restSecFor(part) {
+  const s = ctx.store.settings;
+  return s.restTimes?.[part] ?? s.defaultRest ?? 90;
+}
+
+export function cmpBadges(e, inf) {
+  const b = [];
+  if (e.status === 'rest') b.push('<span class="badge">休養</span>');
+  if (e.status === 'cancel') b.push('<span class="badge">中止・メモ</span>');
+  if (hasOpenReview(e)) b.push('<span class="badge warn">要確認</span>');
+  if ((e.sets || []).some(s => s.q)) b.push('<span class="badge warn">?付き（比較対象外）</span>');
+  if (inf?.pbWeight) b.push(`<span class="badge good">🏆 ${kindOf(e) === 'weight' ? '最高重量' : '最高記録'}更新</span>`);
+  for (const p of inf?.pbReps || []) b.push(`<span class="badge good">🏆 ${fmtNum(p.w, 2)}${e.unit}で最多${p.reps}回</span>`);
+  if (inf?.cmp) {
+    if (inf.cmp.same) b.push('<span class="badge info">前回と同じ</span>');
+    else {
+      if (inf.cmp.weight.length) b.push('<span class="badge info">重量が変化</span>');
+      if (inf.cmp.reps.length) b.push('<span class="badge info">回数が変化</span>');
+      if (inf.cmp.sets.length) b.push('<span class="badge info">セット数が変化</span>');
+    }
+  } else if (isComparable(e) && inf && !inf.prev) b.push('<span class="badge">初回</span>');
+  return b.join('');
+}
+
+export function cmpDetail(cmp, prev) {
+  if (!cmp) return '';
+  if (cmp.same) return `<div class="cmp"><span class="k">前回比較</span>前回（${fmtDate(prev.date)}）と同じ</div>`;
+  const rows = [];
+  if (cmp.weight.length) rows.push(`<div class="cmp"><span class="k">重量</span>${cmp.weight.map(esc).join('<br><span class="k"></span>')}</div>`);
+  if (cmp.reps.length) rows.push(`<div class="cmp"><span class="k">回数</span>${cmp.reps.map(esc).join('<br><span class="k"></span>')}</div>`);
+  if (cmp.sets.length) rows.push(`<div class="cmp"><span class="k">セット数</span>${cmp.sets.map(esc).join('<br><span class="k"></span>')}</div>`);
+  if (cmp.other.length) rows.push(`<div class="cmp"><span class="k">その他</span>${cmp.other.map(esc).join('、')}</div>`);
+  return `<div class="tiny muted">前回 ${fmtDate(prev.date)} との比較</div>${rows.join('')}`;
+}
+
+export function entryHtml(e, { showDate = false, showName = true, detail = false, act = true } = {}) {
+  const { info } = analysis();
+  const inf = info.get(e.id);
+  const sets = e.sets?.length ? fmtSets(e) : '';
+  const meta = [];
+  if (e.machine) meta.push(`マシン：${esc(e.machine)}`);
+  if (e.sets?.length) meta.push(`${setCount(e, false)}セット`, `総負荷量 ${volumeLabel(e)}${(e.sets || []).some(s => s.q) ? '（?除く）' : ''}`);
+  const tags = [];
+  if (e.form) tags.push(`フォーム：${esc(e.form)}`);
+  if (e.hard) tags.push(`きつさ：${esc(e.hard)}`);
+  if (e.backPain) tags.push(`腰：${esc(e.backPain)}`);
+  if (e.nextNote) tags.push(`次回：${esc(e.nextNote)}`);
+  const memo = e.memo && ![e.form, e.backPain, e.nextNote].includes(e.memo) ? esc(e.memo) : '';
+  return `<div class="entry ${act ? 'tap' : ''}" ${act ? `data-act="go" data-to="#/entry/${encodeURIComponent(e.id)}"` : ''}>
+    <div class="row">${showDate ? `<span class="muted small">${fmtDate(e.date)}</span>` : ''}${showName ? `<span class="name">${esc(e.exercise)}</span>` : ''}</div>
+    ${sets ? `<div class="sets">${esc(sets)}</div>` : ''}
+    ${e.pending?.length ? `<div class="sets">未確定：${e.pending.map(esc).join('、')}</div>` : ''}
+    ${meta.length ? `<div class="tiny muted">${meta.join('・')}</div>` : ''}
+    ${tags.length ? `<div class="tiny">${tags.join('　')}</div>` : ''}
+    ${memo ? `<div class="tiny muted">メモ：${memo}</div>` : ''}
+    ${hasOpenReview(e) ? `<div class="tiny" style="color:var(--warn)">要確認：${e.review.map(esc).join(' / ')}</div>` : ''}
+    <div class="badges">${cmpBadges(e, inf)}</div>
+    ${detail && inf?.cmp ? `<div style="margin-top:6px">${cmpDetail(inf.cmp, inf.prev)}</div>` : ''}
+  </div>`;
+}
+
+export function proteinSummary(day, { withTarget = true } = {}) {
+  const s = ctx.store.settings;
+  const n = nutrition(day, s.checklist);
+  if (!n.any) return `<div class="muted small">食事は未記録</div>`;
+  const pLabel = n.proteinPartial ? '記録済み分の合計' : '記録済みたんぱく質';
+  const kLabel = n.kcalPartial ? '記録済み分の合計' : '記録済みカロリー';
+  const diff = (v, t, u) => t ? `<div class="tiny ${v >= t ? '' : 'muted'}">目標${fmtNum(t)}${u}まで ${v >= t ? '達成' : `あと${fmtNum(t - v)}${u}`}</div>` : '';
+  return `<div class="grid2">
+    <div><div class="tiny muted">${pLabel}</div><div class="stat" style="font-size:26px" data-testid="protein">${fmtNum(n.protein)}<span class="u">g</span></div>${withTarget ? diff(n.protein, s.proteinTarget, 'g') : ''}${n.proteinPartial ? '<div class="tiny muted">数字が不明な項目あり</div>' : ''}</div>
+    <div><div class="tiny muted">${kLabel}</div><div class="stat" style="font-size:26px">${n.kcalKnown ? fmtNum(n.kcal, 0) : '—'}<span class="u">kcal</span></div>${withTarget && n.kcalKnown ? diff(n.kcal, s.kcalTarget, 'kcal') : ''}${n.kcalPartial ? '<div class="tiny muted">数字が不明な項目あり</div>' : ''}</div>
+  </div>
+  ${n.dup.map(d => `<div class="notice warn" style="margin-top:8px">⚠ チェックリストのプロテインと、食事欄「${esc(d.text)}」が重複しているかもしれません。
+    <div class="row wrap" style="margin-top:6px"><button class="btn sm" data-act="dup-exclude" data-date="${day.date}" data-slot="${d.slot}">食事欄を集計から除外</button><button class="btn sm" data-act="dup-ok" data-date="${day.date}" data-slot="${d.slot}">別物なので両方集計</button></div></div>`).join('')}`;
+}
+
+on('dup-exclude', async (el) => {
+  const d = ctx.store.ensureDay(el.dataset.date);
+  d.meals[el.dataset.slot] = { ...d.meals[el.dataset.slot], exclude: true };
+  await ctx.store.putDay(d); toast('食事欄の値を集計から除外しました'); render();
+});
+on('dup-ok', async (el) => {
+  const d = ctx.store.ensureDay(el.dataset.date);
+  d.meals[el.dataset.slot] = { ...d.meals[el.dataset.slot], dupOk: true };
+  await ctx.store.putDay(d); toast('両方を集計します'); render();
+});
+
+export function checklistHtml(date) {
+  const s = ctx.store.settings;
+  const day = ctx.store.day(date);
+  const checks = day?.checks || {};
+  return `<div class="checklist">${s.checklist.map(it => `
+    <div class="check ${checks[it.id] ? 'on' : ''}" role="checkbox" aria-checked="${!!checks[it.id]}" data-act="toggle-check" data-date="${date}" data-id="${it.id}">
+      <span class="box">✓</span><span class="lbl">${esc(it.label)}</span>
+      <span class="p">${it.protein ? `P ${fmtNum(it.protein)}g` : ''}</span>
+    </div>`).join('')}</div>`;
+}
+on('toggle-check', async (el) => {
+  const d = ctx.store.ensureDay(el.dataset.date);
+  d.checks = { ...(d.checks || {}), [el.dataset.id]: !d.checks?.[el.dataset.id] };
+  await ctx.store.putDay(d);
+  ctx.ui.scrollTo = window.scrollY;
+  render();
+});
+
+export function dayHasData(d) {
+  if (!d) return false;
+  return d.weight != null || d.steps != null || d.rest || (d.notes || '').trim() || Object.values(d.checks || {}).some(Boolean) || Object.values(d.meals || {}).some(m => m && (m.text || m.protein != null || m.kcal != null)) || d.bodyFat != null || d.muscleMass != null;
+}
