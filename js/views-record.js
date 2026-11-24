@@ -2,7 +2,7 @@
 import { ctx, route, on, go, render, toast, entryHtml, checklistHtml, proteinSummary, bump, restSecFor, cmpDetail, analysis } from './core.js';
 import { esc, fmtNum, fmtDate, addDays, uid, fmtSec } from './util.js';
 import { MEAL_SLOTS, KNOWN_PARTS, PARTS } from './parser.js';
-import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel, volumeLabel, setCount } from './stats.js';
+import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel, volumeLabel, setCount, groupKey, targetFor } from './stats.js';
 import { buildPlan, commitPlan } from './apply.js';
 import { cardioText } from './views-main.js';
 
@@ -203,7 +203,16 @@ function prevFor(d) {
   const kind = draftKind(d);
   return previousFor(ctx.store.workoutList(), { exercise: d.exercise, machine: d.machine, unit: kind === 'weight' ? d.unit : null, kind: kind === 'weight' ? null : kind }, d.date, d.id);
 }
+function draftTarget(d) {
+  const kind = draftKind(d);
+  const key = groupKey({ exercise: d.exercise.trim(), machine: d.machine.trim(), unit: kind === 'weight' ? d.unit : null, sets: kind === 'sec' ? [{ sec: 1 }] : [] });
+  const g = analysis().groups.get(key);
+  if (!g) return null;
+  const t = targetFor(g, ctx.store.settings.targets || {});
+  return t && t.source === 'custom' && t.last.date < d.date ? t : null;
+}
 function prevPanel(d) {
+  const tg = draftTarget(d);
   const p = prevFor(d);
   const others = ctx.store.workoutList().filter(e => e.exercise === d.exercise && e.date < d.date && isComparable(e) && !(p && e.id === p.id));
   const otherGroups = [...new Map(others.map(e => [groupLabel(e), e])).entries()].filter(([l]) => l !== groupLabel({ ...draftToEntry(d), unit: draftKind(d) === 'weight' ? d.unit : null, sets: draftKind(d) === 'sec' ? [{ sec: 1 }] : [] }));
@@ -212,7 +221,8 @@ function prevPanel(d) {
       <div style="font-weight:600">${esc(fmtSets(p))}</div>
       <div class="tiny muted">${setCount(p)}セット・総負荷量 ${volumeLabel(p)}</div>
       ${p.nextNote ? `<div class="small">📝 次回へのメモ：${esc(p.nextNote)}</div>` : ''}
-      <button class="btn sm primary" style="margin-top:6px" data-act="copy-prev">前回をコピー</button>`
+      <button class="btn sm ${tg ? '' : 'primary'}" style="margin-top:6px" data-act="copy-prev">前回をコピー</button>
+      ${tg ? `<div class="t" style="margin-top:8px">🎯 次の目標</div><div style="font-weight:600">${esc(fmtSets({ sets: tg.sets, unit: tg.unit }))}</div><button class="btn sm primary" style="margin-top:6px" data-act="copy-target">目標をコピー</button>` : ''}`
     : `<div class="t">この条件（${esc(d.machine || 'マシン未指定')}・${draftKind(d) === 'weight' ? d.unit : draftKind(d) === 'sec' ? '秒' : '自重'}）の前回記録はありません</div>`}
     ${otherGroups.length ? `<div class="tiny muted" style="margin-top:4px">別条件の記録：${otherGroups.map(([l, e]) => `${esc(l)}（${fmtDate(e.date)}）`).join('、')}</div>` : ''}
   </div>`;
@@ -250,7 +260,10 @@ route(/^\/entry\/(.+)$/, (m, q) => {
     const date = q.get('date') || ctx.today();
     const ex = q.get('ex');
     if (!ex) return pickerView(date, q.get('part'));
-    if (!d || d.key !== `new|${date}|${ex}`) d = ctx.ui.draft = newDraft(date, ex);
+    if (!d || d.key !== `new|${date}|${ex}`) {
+      d = ctx.ui.draft = newDraft(date, ex);
+      if (q.get('target')) { const t = draftTarget(d) || (prevFor(d) && { sets: prevFor(d).sets.filter(s => !s.q) }); if (t) { d.rows = rowsFromSets(t.sets); d.showSide = d.rows.some(r => r.side); } }
+    }
   } else {
     const e = st.workouts.get(param);
     if (!e) return { title: '記録が見つかりません', back: '#/', html: '<div class="empty">この記録は削除されました</div>' };
@@ -355,6 +368,11 @@ on('copy-prev', () => {
   d.rows = rowsFromSets(p.sets.filter(s => !s.q));
   d.showSide = d.rows.some(r => r.side);
   toast('前回の内容をコピーしました。今日の実績に合わせて直してください'); ctx.ui.scrollTo = window.scrollY; render();
+});
+on('copy-target', () => {
+  const d = ctx.ui.draft; const t = draftTarget(d); if (!t) return;
+  d.rows = rowsFromSets(t.sets); d.showSide = d.rows.some(r => r.side);
+  toast('目標をコピーしました。実際の結果に合わせて直してください'); ctx.ui.scrollTo = window.scrollY; render();
 });
 on('draft', (el) => {
   const d = ctx.ui.draft; const k = el.dataset.k;

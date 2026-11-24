@@ -253,3 +253,46 @@ export function nutrition(day, checklist) {
   res.kcal = round(res.kcal, 0);
   return res;
 }
+
+// ---------- 次の目標 ----------
+// 既定は「前回（確定した直近の記録）と同じ内容」。自分で設定した目標があれば、
+// それ以降にその種目を記録するまではそちらを優先する。
+export function targetFor(g, targets = {}) {
+  const last = g.comparable.at(-1);
+  if (!last) return null;
+  const custom = targets[g.key];
+  if (custom && custom.setAt >= last.date) {
+    return { source: 'custom', sets: custom.sets, unit: custom.unit ?? g.unit, text: custom.text, last, nextNote: last.nextNote || '' };
+  }
+  const sets = confirmedSets(last).map(s => ({ ...s, q: false }));
+  return { source: 'auto', sets, unit: last.unit, last, nextNote: last.nextNote || '' };
+}
+
+// 部位ごとの「次の目標」一覧。recentDays 以内に記録がある種目を上に並べる。
+export function targetsForPart(groups, part, targets, today, recentDays = 90) {
+  const byEx = new Map();
+  for (const g of groups.values()) {
+    if ((g.part || 'その他') !== part || !g.comparable.length) continue;
+    const cur = byEx.get(g.exercise);
+    if (!cur || g.comparable.at(-1).date > cur.comparable.at(-1).date) byEx.set(g.exercise, g);
+  }
+  const cutoff = addDays(today, -recentDays);
+  const list = [...byEx.values()].map(g => ({ g, t: targetFor(g, targets) }))
+    .sort((a, b) => b.t.last.date.localeCompare(a.t.last.date));
+  return { recent: list.filter(x => x.t.last.date >= cutoff), old: list.filter(x => x.t.last.date < cutoff) };
+}
+
+// 次に鍛える部位の候補：直近90日に記録がある部位のうち、最後に鍛えてから一番日が空いているもの
+export function suggestPart(groups, today, parts) {
+  const last = new Map();
+  for (const g of groups.values()) {
+    const d = g.comparable.at(-1)?.date;
+    if (!d) continue;
+    const p = g.part || 'その他';
+    if (!last.has(p) || d > last.get(p)) last.set(p, d);
+  }
+  const cutoff = addDays(today, -90);
+  const cands = parts.filter(p => last.has(p) && last.get(p) >= cutoff);
+  if (!cands.length) return parts.find(p => last.has(p)) || parts[0];
+  return cands.sort((a, b) => last.get(a).localeCompare(last.get(b)))[0];
+}

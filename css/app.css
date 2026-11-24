@@ -1,50 +1,28 @@
 :root {
-  --bg: #f3f3f1;
-  --surface: #ffffff;
-  --surface-2: #f7f7f5;
-  --line: #e3e2de;
-  --text: #161616;
-  --text-2: #55544f;
-  --muted: #8a8983;
-  --accent: #2a78d6;
+  /* 黒基調（常にダーク表示） */
+  --bg: #0a0a0a;
+  --surface: #161616;
+  --surface-2: #202020;
+  --line: #2d2d2d;
+  --text: #f2f2f0;
+  --text-2: #c4c4bd;
+  --muted: #8d8d86;
+  --accent: #3987e5;
   --accent-ink: #ffffff;
-  --accent-soft: #e5effb;
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --good: #1f7a3a;
-  --good-soft: #e3f3e7;
-  --warn: #9a6200;
-  --warn-soft: #fdf0d5;
-  --bad: #c03434;
-  --bad-soft: #fbe5e5;
+  --accent-soft: #172638;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --good: #5cc27a;
+  --good-soft: #15291c;
+  --warn: #e0a640;
+  --warn-soft: #33270f;
+  --bad: #ee7a7a;
+  --bad-soft: #361a1a;
   --radius: 14px;
   --nav-h: 62px;
-  --shadow: 0 1px 2px rgba(0,0,0,.05);
-  color-scheme: light;
+  --shadow: none;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111110;
-    --surface: #1c1c1b;
-    --surface-2: #242422;
-    --line: #34332f;
-    --text: #f0efec;
-    --text-2: #c3c2b7;
-    --muted: #8f8e86;
-    --accent: #3987e5;
-    --accent-soft: #1d2c40;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --good: #5cc27a;
-    --good-soft: #193222;
-    --warn: #e0a640;
-    --warn-soft: #3a2d12;
-    --bad: #ee7a7a;
-    --bad-soft: #3c1c1c;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
@@ -222,3 +200,8 @@ table.tbl td.num, table.tbl th.num { text-align: right; font-variant-numeric: ta
 details > summary { cursor: pointer; padding: 6px 0; color: var(--accent); font-size: 14px; }
 pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--surface-2); padding: 8px; border-radius: 8px; margin: 4px 0; font-family: ui-monospace, Menlo, monospace; }
 .empty { text-align: center; color: var(--muted); padding: 24px 8px; font-size: 14px; }
+
+.target-ex { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.target-ex:last-child { border-bottom: 0; }
+.target-ex .sets { font-size: 17px; font-weight: 700; line-height: 1.45; word-break: break-word; }
+.target-ex .meta { font-size: 12px; color: var(--muted); }

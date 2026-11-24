@@ -1,7 +1,8 @@
 // 今日（ホーム）・履歴・要確認・取り込み結果・設定
 import { ctx, route, on, go, render, toast, entryHtml, proteinSummary, checklistHtml, dayHasData, analysis, bump } from './core.js';
 import { esc, fmtNum, fmtDate, fmtSec, round } from './util.js';
-import { weightPoints, nutrition, hasOpenReview } from './stats.js';
+import { weightPoints, nutrition, hasOpenReview, targetsForPart, suggestPart, fmtSets } from './stats.js';
+import { parseSetLine } from './parser.js';
 import { openReviews, resolveProposal, importSeed } from './apply.js';
 
 const KIND_LABEL = { treadmill: 'トレッドミル', stairs: '階段', bike: 'バイク', other: '有酸素' };
@@ -33,6 +34,7 @@ route(/^\/$/, () => {
   const recent = lastDate ? st.workoutList().filter(e => e.date === lastDate).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
   const reviews = openReviews(st);
   const html = `
+  ${targetCard(today)}
   <section class="card" aria-label="今日の記録">
     <h2>今日の記録 <span class="right muted">${fmtDate(today, true)}</span></h2>
     <div class="grid2">
@@ -263,4 +265,82 @@ on('restore', async (el) => {
     bump(); toast('復元しました'); go('#/');
   } catch (e) { alert('復元できませんでした：' + e.message); }
   el.value = '';
+});
+
+// ---------- 次の目標 ----------
+const MAIN_PARTS = ['胸', '背中', '肩', '二頭', '三頭', '腹筋', '脚', '体幹'];
+const PART_KEY = 'kintore-target-part';
+function chosenPart(today, groups) {
+  if (ctx.ui.targetPart) return ctx.ui.targetPart;
+  try { const v = JSON.parse(localStorage.getItem(PART_KEY) || 'null'); if (v?.part) return v.part; } catch { }
+  return '胸';
+}
+function targetLine(t) { return fmtSets({ sets: t.sets, unit: t.unit }); }
+function targetCard(today) {
+  const { groups } = analysis();
+  const part = chosenPart(today, groups);
+  const targets = ctx.store.settings.targets || {};
+  const { recent, old } = targetsForPart(groups, part, targets, today);
+  const row = ({ g, t }) => `<div class="target-ex">
+    <div class="row"><span class="name" style="font-weight:600">${esc(g.exercise)}</span>${g.machine ? `<span class="tiny muted">${esc(g.machine)}</span>` : ''}<span class="spacer"></span>${t.source === 'custom' ? '<span class="badge good">自分で設定</span>' : ''}</div>
+    <div class="sets" data-testid="target-sets">${esc(targetLine(t))}</div>
+    <div class="meta">${t.source === 'custom' ? `前回 ${fmtDate(t.last.date)}：${esc(fmtSets(t.last))}` : `前回 ${fmtDate(t.last.date)} と同じ内容`}</div>
+    ${t.nextNote ? `<div class="small">📝 ${esc(t.nextNote)}</div>` : ''}
+    <div class="row" style="margin-top:6px">
+      <button class="btn sm primary" data-act="go" data-to="#/entry/new?date=${today}&ex=${encodeURIComponent(g.exercise)}&target=1">記録する</button>
+      <button class="btn sm" data-act="go" data-to="#/target/${encodeURIComponent(g.key)}">目標を変える</button>
+    </div></div>`;
+  return `<section class="card" aria-label="次の目標">
+    <h2>次の目標 <span class="right muted">${esc(part)}</span></h2>
+    <div class="chips" style="margin-bottom:6px">${MAIN_PARTS.map(p => `<button class="chip ${p === part ? 'on' : ''}" data-act="target-part" data-part="${p}">${p}</button>`).join('')}</div>
+    ${recent.map(row).join('') || '<div class="muted small" style="padding:8px 0">この部位の最近（90日以内）の記録はありません</div>'}
+    ${old.length ? `<details><summary>しばらくやっていない種目（${old.length}）</summary>${old.map(row).join('')}</details>` : ''}
+  </section>`;
+}
+on('target-part', (el) => {
+  ctx.ui.targetPart = el.dataset.part;
+  try { localStorage.setItem(PART_KEY, JSON.stringify({ date: ctx.today(), part: el.dataset.part })); } catch { }
+  render();
+});
+
+route(/^\/target\/(.+)$/, (m) => {
+  const key = decodeURIComponent(m[1]);
+  const { groups } = analysis();
+  const g = groups.get(key);
+  if (!g) return { title: '目標', back: '#/', html: '<div class="empty">種目が見つかりません</div>' };
+  const last = g.comparable.at(-1);
+  const custom = (ctx.store.settings.targets || {})[key];
+  const active = custom && last && custom.setAt >= last.date;
+  const u = g.kind === 'weight' ? g.unit : g.kind === 'sec' ? '秒' : '回';
+  const html = `<section class="card">
+    <h2>${esc(g.exercise)} <span class="right muted">${esc(g.label)}</span></h2>
+    ${last ? `<div class="kv"><span class="small muted">前回 ${fmtDate(last.date, true)}</span><span style="text-align:right">${esc(fmtSets(last))}</span></div>` : ''}
+    <label class="field" style="margin-top:10px"><span>次の目標</span>
+      <textarea id="target-text" style="min-height:90px">${esc(active ? custom.text : (last ? fmtSets({ sets: last.sets.filter(s => !s.q), unit: last.unit }) : ''))}</textarea></label>
+    <p class="tiny muted">例：25kg × 10回、40kg × 10回、55kg × 10回 × 3（単位は ${esc(u)}）。この目標は、次にこの種目を記録するまでホームに表示されます。記録したあとは、また「前回と同じ内容」が目標になります。</p>
+    <div class="stack">
+      <button class="btn primary big block" data-act="target-save" data-key="${esc(key)}">この目標にする</button>
+      ${active ? `<button class="btn block" data-act="target-clear" data-key="${esc(key)}">前回と同じ内容に戻す</button>` : ''}
+    </div>
+  </section>`;
+  return { title: '次の目標', back: '#/', nav: 'home', html };
+});
+on('target-save', async (el) => {
+  const key = el.dataset.key;
+  const g = analysis().groups.get(key);
+  const text = document.getElementById('target-text').value.trim();
+  const r = parseSetLine(text);
+  if (!r.ok || r.incomplete.length || !r.sets.length) { toast('読み取れませんでした。「55kg × 10回 × 3」の形で書いてください'); return; }
+  const units = [...new Set(r.sets.map(s => s.unit || null))];
+  const want = g.kind === 'weight' ? g.unit : null;
+  if (units.length !== 1 || units[0] !== want) { toast(`単位をそろえてください（この種目は ${g.kind === 'weight' ? g.unit : g.kind === 'sec' ? '秒数' : '回数のみ'}）`); return; }
+  const sets = r.sets.map(s => { const o = { ...s }; delete o.unit; return o; });
+  const st = ctx.store.settings;
+  st.targets = { ...(st.targets || {}), [key]: { setAt: ctx.today(), unit: want, sets, text: fmtSets({ sets, unit: want }) } };
+  await ctx.store.saveSettings(); toast('目標を保存しました'); go('#/');
+});
+on('target-clear', async (el) => {
+  const st = ctx.store.settings;
+  st.targets = { ...(st.targets || {}) }; delete st.targets[el.dataset.key];
+  await ctx.store.saveSettings(); toast('前回と同じ内容に戻しました'); go('#/');
 });
