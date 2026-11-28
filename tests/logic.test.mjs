@@ -121,3 +121,18 @@ test('次の目標：既定は前回と同じ。自分の目標は次に記録�
   const old = { [key]: { ...custom[key], setAt: '2026-11-19' } };
   assert.equal(targetsForPart(groups, '胸', old, '2026-11-24').recent.find(x => x.g.exercise === 'マルチプレス').t.source, 'auto');
 });
+
+test('スクショ読み取り結果の補正 → 記録として読める', async () => {
+  const { cleanOcrText } = await import('../js/ocr-clean.js');
+  const { parseLog, KNOWN_PARTS } = await import('../js/parser.js');
+  const names = Object.keys(KNOWN_PARTS);
+  const raw1 = '11/28 トレ ー ニ ング\n\nse マル チ ブ レス\n\n25kg x 10 回 x 1、40kg x 10 回 x 1、55kg x 10 回 x 3\nes シ ー テ ッ ド ディ ッ プ ス\n\n47kg x 10 回 x 1、55kg x 10[@] x 2\n\nse ペッ クフフ ライ\n\n32lb x 10 回 x 3、40lb x 8 回 x 2';
+  const t1 = cleanOcrText(raw1, names);
+  const w1 = parseLog(t1, { today: '2026-11-28', partOf: n => KNOWN_PARTS[n] }).records.filter(r => r.type === 'workout');
+  assert.deepEqual(w1.map(w => [w.date, w.exercise, w.unit, w.sets.length]), [['2026-11-28', 'マルチプレス', 'kg', 3], ['2026-11-28', 'シーテッドディップス', 'kg', 2], ['2026-11-28', 'ペックフライ', 'lb', 2]]);
+  const raw2 = '11 月 28 日 ( 土 ) 胸\n\nマル チ プ レス\n\n25kgx10 回 x1、40kgx10 回 x1、55kgx10 回 x3\nシー テッ ド デ ィ ッ プ ス 47kgx10 回 、55kgx10 回 x2\nペッ ク フ ラ イ 32lbx10 回 x3、40lbx8 回 、40Ibx7 回\nディ ッ プ ス 8 回 、10 回';
+  const t2 = cleanOcrText(raw2, names);
+  const w2 = parseLog(t2, { today: '2026-11-28', partOf: n => KNOWN_PARTS[n] }).records.filter(r => r.type === 'workout');
+  assert.deepEqual(w2.map(w => [w.exercise, w.sets.map(s => `${s.w ?? ''}x${s.reps}x${s.n}`).join(',')]), [
+    ['マルチプレス', '25x10x1,40x10x1,55x10x3'], ['シーテッドディップス', '47x10x1,55x10x2'], ['ペックフライ', '32x10x3,40x8x1,40x7x1'], ['ディップス', 'x8x1,x10x1']]);
+});

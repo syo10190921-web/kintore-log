@@ -41,6 +41,7 @@ route(/^\/$/, () => {
       <button class="btn primary big" data-act="go" data-to="#/paste">📋 貼り付け</button>
       <button class="btn big" data-act="go" data-to="#/day/${today}">✏️ フォーム入力</button>
     </div>
+    <label class="btn block filebtn" style="margin-top:8px">📷 スクショから記録<input type="file" accept="image/*" data-change="home-ocr"></label>
     <div class="status-grid">
       ${cell('体重', day?.weight != null ? `${fmtNum(day.weight, 2)}kg` : '')}
       ${cell('食事', checkedN || n.any ? `${checkedN}/${st.settings.checklist.length}` : '')}
@@ -344,3 +345,5 @@ on('target-clear', async (el) => {
   st.targets = { ...(st.targets || {}) }; delete st.targets[el.dataset.key];
   await ctx.store.saveSettings(); toast('前回と同じ内容に戻しました'); go('#/');
 });
+
+on('home-ocr', (el) => { const f = el.files?.[0]; el.value = ''; if (!f) return; ctx.ui.pendingOcr = f; go('#/paste'); });

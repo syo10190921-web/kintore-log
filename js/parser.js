@@ -415,6 +415,16 @@ export function parseLog(text, opts = {}) {
       const d = mkDate(m[1], m[2], m[3]);
       if (d) { st.date = d; st.headerDate = d; continue; }
     }
+    // 「11/28 トレーニング」「11月28日(土) 胸」のように日付のあとに文字だけが続く行
+    if ((m = line.match(/^(?:(\d{4})[/年.-])?(\d{1,2})[/月](\d{1,2})日?\s*(?:\([^)]*\))?\s+([^\d×]+)$/))) {
+      const d = mkDate(m[1], m[2], m[3]);
+      if (d) {
+        st.date = d; st.headerDate = d;
+        const rest = m[4].trim();
+        if (PART_HEADERS.has(rest)) { st.part = rest; st.sec = 'lift'; st.bullet = null; st.lastNamed = null; }
+        continue;
+      }
+    }
     if ((m = line.match(/^[●■◆▼]\s*(.+)$/))) {
       const ex = exerciseName(m[1]);
       st.bullet = ex.name; st.lastNamed = ex.name; st.machine = ex.machine; st.sec = 'lift';

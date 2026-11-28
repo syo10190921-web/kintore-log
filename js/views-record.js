@@ -4,6 +4,7 @@ import { esc, fmtNum, fmtDate, addDays, uid, fmtSec } from './util.js';
 import { MEAL_SLOTS, KNOWN_PARTS, PARTS } from './parser.js';
 import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel, volumeLabel, setCount, groupKey, targetFor } from './stats.js';
 import { buildPlan, commitPlan } from './apply.js';
+import { cleanOcrText } from './ocr-clean.js';
 import { cardioText } from './views-main.js';
 
 const numOrNull = (v) => { const s = String(v ?? '').trim().replace(/,/g, ''); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
@@ -102,6 +103,7 @@ route(/^\/day\/(\d{4}-\d{2}-\d{2})$/, (m) => {
   <section class="card"><h2>筋トレ <span class="right"><label class="row small"><input type="checkbox" ${day.rest ? 'checked' : ''} data-change="day-rest" data-date="${date}"> 休養日</label></span></h2>
     ${wos.map(e => entryHtml(e, { detail: true })).join('') || '<div class="muted small">まだ記録がありません</div>'}
     <button class="btn block primary" style="margin-top:10px" data-act="go" data-to="#/entry/new?date=${date}">＋ 種目を追加</button>
+    ${st.photosFor(date, 'workout').length ? photosHtml(date, 'workout') : ''}
   </section>
 
   <section class="card"><h2>食事チェック</h2>${checklistHtml(date)}</section>
@@ -471,12 +473,18 @@ function planHtml(plan) {
         <input type="checkbox" ${it.include ? 'checked' : ''} ${disabled || it.kind === 'unparsed' ? 'disabled' : ''} data-change="pi-inc" data-i="${i}" aria-label="保存する">
         <div class="body"><div class="lbl">${esc(label)}${it.same ? ' ・保存済みと同じ' : ''}${it.reason ? ` ・${esc(it.reason)}` : ''}</div><div class="txt">${esc(it.text)}</div>${reviewTxt}${conflict}${extra}</div></div>`;
     }).join('')).join('')}
+    ${pasteState().image ? `<label class="row small" style="margin-top:10px"><input type="checkbox" ${pasteState().attach !== false ? 'checked' : ''} data-change="ocr-attach"> 読み取ったスクショをこの日の記録に添付する</label>` : ''}
     <button class="btn primary big block" style="margin-top:12px" data-act="paste-save" ${saveN || plan.items.some(i => i.toNote) ? '' : 'disabled'}>この内容で保存（${saveN}件）</button>
   </section>`;
 }
 route(/^\/paste$/, () => {
   const ps = pasteState();
   const html = `
+  <section class="card">
+    <h2>スクショから記録</h2>
+    <label class="btn primary big block filebtn">📷 スクショを選んで読み取る<input type="file" accept="image/*" data-change="ocr-file"></label>
+    <div id="ocr-status" class="small muted" style="margin-top:6px">${ps.ocrNote ? esc(ps.ocrNote) : 'トレーニングのメモなどのスクショを選ぶと、文字を読み取って下の欄に入れます（読み取りはこの端末の中だけで行います）。'}</div>
+  </section>
   <section class="card">
     <h2>メモを貼り付け</h2>
     <textarea class="paste" id="pastebox" placeholder="【筋トレ】&#10;11/23&#10;【体重】&#10;63.0kg&#10;【食事】&#10;* プロテイン1杯（タンパク質21.8g）&#10;【昼】&#10;・鶏むね定食（たんぱく質35g）&#10;●マルチプレス&#10;25kg × 10回、55kg × 10回 × 3" data-input="paste-text">${esc(ps.text)}</textarea>
@@ -496,7 +504,9 @@ route(/^\/paste$/, () => {
     </div></details>
   </section>
   <div id="planbox">${planHtml(ps.plan)}</div>`;
-  return { title: '貼り付けて記録', back: '#/', nav: 'home', html };
+  return { title: '貼り付けて記録', back: '#/', nav: 'home', html, after: () => {
+    if (ctx.ui.pendingOcr) { const f = ctx.ui.pendingOcr; ctx.ui.pendingOcr = null; runOcr(f); }
+  } };
 });
 on('paste-text', (el) => {
   const ps = pasteState(); ps.text = el.value; ps.plan = null;
@@ -525,9 +535,41 @@ function rerenderPlan() { document.getElementById('planbox').innerHTML = planHtm
 on('pi-inc', (el) => { const it = pasteState().plan.items[Number(el.dataset.i)]; it.include = el.checked; rerenderPlan(); });
 on('pi-mode', (el) => { const it = pasteState().plan.items[Number(el.dataset.i)]; it.mode = el.value; it.include = true; rerenderPlan(); });
 on('pi-note', (el) => { const it = pasteState().plan.items[Number(el.dataset.i)]; it.toNote = el.checked; rerenderPlan(); });
+on('ocr-file', (el) => { const f = el.files?.[0]; el.value = ''; if (f) runOcr(f); });
+on('ocr-attach', (el) => { pasteState().attach = el.checked; });
+const OCR_STEP = { 'loading tesseract core': '読み取り機能を準備中', 'initializing tesseract': '読み取り機能を準備中', 'loading language traineddata': '文字データを読み込み中（初回のみ少し時間がかかります）', 'initializing api': '準備中', 'recognizing text': '文字を読み取り中' };
+async function runOcr(file) {
+  const ps = pasteState();
+  const status = (t) => { const el = document.getElementById('ocr-status'); if (el) el.textContent = t; };
+  status('準備中…');
+  try {
+    const { ocrImage } = await import('./ocr.js');
+    const raw = await ocrImage(file, (m) => {
+      const label = OCR_STEP[m.status] || m.status || '処理中';
+      status(`${label}…${m.progress != null && m.status === 'recognizing text' ? ` ${Math.round(m.progress * 100)}%` : ''}`);
+    });
+    const names = [...new Set([...Object.keys(KNOWN_PARTS), ...ctx.store.workoutList().map(e => e.exercise)])];
+    const text = cleanOcrText(raw, names);
+    if (!text.trim()) { status('文字を読み取れませんでした。文字が大きく写ったスクショで試してください。'); return; }
+    ps.text = text; ps.image = await resizeImage(file); ps.attach = true;
+    ps.ocrNote = '読み取りました。内容を確認して、違うところは下の欄で直してから「読み取る」を押し直せます。';
+    try { localStorage.setItem(DRAFT_KEY, text); } catch { }
+    ps.plan = buildPlan(ctx.store, ps.text, { today: ctx.today(), defaultDate: ps.date });
+    ps.plan.noteDate = ps.date;
+    render();
+    setTimeout(() => document.getElementById('preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  } catch (e) {
+    console.error(e);
+    status('読み取りに失敗しました：' + (e.message || e));
+  }
+}
 on('paste-save', async () => {
   const ps = pasteState();
   const r = await commitPlan(ctx.store, ps.plan);
+  if (ps.image && ps.attach !== false) {
+    const d0 = r.dates.sort().at(-1) || ps.date;
+    await ctx.store.putPhoto({ id: uid('ph'), date: d0, slot: 'workout', type: ps.image.type || 'image/jpeg', blob: ps.image, createdAt: Date.now() });
+  }
   bump();
   ctx.ui.paste = null;
   try { localStorage.removeItem(DRAFT_KEY); } catch { }
