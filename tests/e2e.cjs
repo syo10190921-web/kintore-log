@@ -43,7 +43,7 @@ const ok = (m) => console.log('✔', m);
   // 3 貼り付け
   await nav('#/paste');
   await p.fill('#pastebox', '【筋トレ】\n11/23\n【体重】\n63.4kg\n●マルチプレス\n25kg × 10回、40kg × 10回、55kg × 10回 × 3、57.5kg × 6回\n●シーテッドディップス\n55kg × 10回 × 2\n有酸素 傾斜5.0速度5.0時間30分\n【歩数】\n8,200歩');
-  await p.click('text=読み取る');
+  await p.click('[data-act=paste-parse]');
   await p.waitForSelector('#preview');
   assert.match(await p.textContent('#preview'), /保存済み：63\.1kg/);
   await p.click('#preview >> text=この内容で保存');
