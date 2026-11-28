@@ -45,7 +45,7 @@ export function cleanOcrText(text, names = []) {
     line = line.replace(/(\d)\s*[xX×*]\s*(?=\d)/g, '$1 × ').replace(/(kg|lb|回|秒|\))\s*[xX×*]\s*/g, '$1 × ');
     line = line.replace(/\s*回/g, '回');
     // 行頭の「●」の誤読（se / es / e / o / • など）→ ●
-    const m = line.match(/^(?:[A-Za-z@•·・◦○◯〇]{1,3}\s*|[●■◆])\s*([゠-ヿー][^\d]*)$/);
+    const m = line.match(/^(?:[A-Za-z@$&%#•·・◦○◯〇●■◆]{1,3})\s*([゠-ヿー][^\d]*)$/);
     if (m) {
       const name = m[1].trim();
       const at = name.match(/^(.*?)\s*@\s*(.+)$/);

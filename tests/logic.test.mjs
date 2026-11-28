@@ -136,3 +136,16 @@ test('スクショ読み取り結果の補正 → 記録として読める', asy
   assert.deepEqual(w2.map(w => [w.exercise, w.sets.map(s => `${s.w ?? ''}x${s.reps}x${s.n}`).join(',')]), [
     ['マルチプレス', '25x10x1,40x10x1,55x10x3'], ['シーテッドディップス', '47x10x1,55x10x2'], ['ペックフライ', '32x10x3,40x8x1,40x7x1'], ['ディップス', 'x8x1,x10x1']]);
 });
+
+test('実際のスクショ（11/28 ラットプルダウン・チェストプレス）の読み取り結果', async () => {
+  const fs = await import('node:fs');
+  const { cleanOcrText } = await import('../js/ocr-clean.js');
+  const { parseLog, KNOWN_PARTS } = await import('../js/parser.js');
+  const raw = fs.readFileSync(new URL('./ocr-sample-raw.txt', import.meta.url), 'utf8');
+  const recs = parseLog(cleanOcrText(raw, Object.keys(KNOWN_PARTS)), { today: '2026-11-28', partOf: n => KNOWN_PARTS[n] }).records;
+  assert.equal(recs.filter(r => r.type === 'unparsed').length, 0);
+  const w = recs.filter(r => r.type === 'workout');
+  assert.deepEqual(w.map(x => [x.date, x.exercise, x.sets.map(s => `${s.w}${s.q ? '?' : ''}x${s.reps}x${s.n}`).join(',')]), [
+    ['2026-11-28', 'ラットプルダウン', '32?x10x3,40?x10x3,47?x4x3'],
+    ['2026-11-28', 'マシンチェストプレス', '47x10x1,55x6x2']]);
+});

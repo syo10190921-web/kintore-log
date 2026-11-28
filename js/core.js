@@ -148,7 +148,7 @@ export function entryHtml(e, { showDate = false, showName = true, detail = false
   const sets = e.sets?.length ? fmtSets(e) : '';
   const meta = [];
   if (e.machine) meta.push(`マシン：${esc(e.machine)}`);
-  if (e.sets?.length) meta.push(`${setCount(e, false)}セット`, `総負荷量 ${volumeLabel(e)}${(e.sets || []).some(s => s.q) ? '（?除く）' : ''}`);
+  if (e.sets?.length) meta.push(`${setCount(e, false)}セット`, (e.sets || []).every(s => s.q) ? '総負荷量 —（?付きのため集計外）' : `総負荷量 ${volumeLabel(e)}${(e.sets || []).some(s => s.q) ? '（?除く）' : ''}`);
   const tags = [];
   if (e.form) tags.push(`フォーム：${esc(e.form)}`);
   if (e.hard) tags.push(`きつさ：${esc(e.hard)}`);

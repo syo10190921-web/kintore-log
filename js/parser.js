@@ -425,6 +425,11 @@ export function parseLog(text, opts = {}) {
         continue;
       }
     }
+    // 「今日(11/28)の筋トレ」のように、日付以外に数字のない見出し行
+    if ((m = line.match(/^[^\d×]*?(?:(\d{4})[/年.-])?(\d{1,2})[/月](\d{1,2})日?[^\d×]*$/)) && !/[:：]\s*$/.test(line)) {
+      const d = mkDate(m[1], m[2], m[3]);
+      if (d) { st.date = d; st.headerDate = d; continue; }
+    }
     if ((m = line.match(/^[●■◆▼]\s*(.+)$/))) {
       const ex = exerciseName(m[1]);
       st.bullet = ex.name; st.lastNamed = ex.name; st.machine = ex.machine; st.sec = 'lift';
