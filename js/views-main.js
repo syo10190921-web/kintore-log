@@ -1,7 +1,7 @@
 // 今日（ホーム）・履歴・要確認・取り込み結果・設定
 import { ctx, route, on, go, render, toast, entryHtml, proteinSummary, checklistHtml, dayHasData, analysis, bump } from './core.js';
-import { esc, fmtNum, fmtDate, fmtSec, round } from './util.js';
-import { weightPoints, nutrition, hasOpenReview, targetsForPart, suggestPart, fmtSets } from './stats.js';
+import { esc, fmtNum, fmtDate, fmtSec, round, uid } from './util.js';
+import { weightPoints, nutrition, hasOpenReview, targetsForPart, suggestPart, fmtSets, progressTarget } from './stats.js';
 import { parseSetLine } from './parser.js';
 import { openReviews, resolveProposal, importSeed } from './apply.js';
 
@@ -268,40 +268,109 @@ on('restore', async (el) => {
   el.value = '';
 });
 
-// ---------- 次の目標 ----------
+// ---------- 次のメニュー（目標つき・チェックで記録） ----------
 const MAIN_PARTS = ['胸', '背中', '肩', '二頭', '三頭', '腹筋', '脚', '体幹'];
 const PART_KEY = 'kintore-target-part';
 function chosenPart(today, groups) {
   if (ctx.ui.targetPart) return ctx.ui.targetPart;
-  try { const v = JSON.parse(localStorage.getItem(PART_KEY) || 'null'); if (v?.part) return v.part; } catch { }
-  return '胸';
+  try { const v = JSON.parse(localStorage.getItem(PART_KEY) || 'null'); if (v?.part && v.date === today) return v.part; } catch { }
+  return suggestPart(groups, today, MAIN_PARTS).part;
 }
 function targetLine(t) { return fmtSets({ sets: t.sets, unit: t.unit }); }
-function targetCard(today) {
+function daysSince(d, today) { return Math.round((Date.parse(today) - Date.parse(d)) / 86400000); }
+function menuData(today) {
   const { groups } = analysis();
   const part = chosenPart(today, groups);
-  const targets = ctx.store.settings.targets || {};
-  const { recent, old } = targetsForPart(groups, part, targets, today);
-  const row = ({ g, t }) => `<div class="target-ex">
-    <div class="row"><span class="name" style="font-weight:600">${esc(g.exercise)}</span>${g.machine ? `<span class="tiny muted">${esc(g.machine)}</span>` : ''}<span class="spacer"></span>${t.source === 'custom' ? '<span class="badge good">自分で設定</span>' : ''}</div>
-    <div class="sets" data-testid="target-sets">${esc(targetLine(t))}</div>
-    <div class="meta">${t.source === 'custom' ? `前回 ${fmtDate(t.last.date)}：${esc(fmtSets(t.last))}` : `前回 ${fmtDate(t.last.date)} と同じ内容`}</div>
-    ${t.nextNote ? `<div class="small">📝 ${esc(t.nextNote)}</div>` : ''}
-    <div class="row" style="margin-top:6px">
-      <button class="btn sm primary" data-act="go" data-to="#/entry/new?date=${today}&ex=${encodeURIComponent(g.exercise)}&target=1">記録する</button>
-      <button class="btn sm" data-act="go" data-to="#/target/${encodeURIComponent(g.key)}">目標を変える</button>
-    </div></div>`;
-  return `<section class="card" aria-label="次の目標">
-    <h2>次の目標 <span class="right muted">${esc(part)}</span></h2>
-    <div class="chips" style="margin-bottom:6px">${MAIN_PARTS.map(p => `<button class="chip ${p === part ? 'on' : ''}" data-act="target-part" data-part="${p}">${p}</button>`).join('')}</div>
-    ${recent.map(row).join('') || '<div class="muted small" style="padding:8px 0">この部位の最近（90日以内）の記録はありません</div>'}
-    ${old.length ? `<details><summary>しばらくやっていない種目（${old.length}）</summary>${old.map(row).join('')}</details>` : ''}
+  const st = ctx.store.settings;
+  const data = targetsForPart(groups, part, st.targets || {}, today, { order: st.menuOrder?.[part] || [], hidden: st.menuHidden?.[part] || [] });
+  return { groups, part, ...data };
+}
+function targetCard(today) {
+  const { groups, part, recent, old, hidden } = menuData(today);
+  const sug = suggestPart(groups, today, MAIN_PARTS);
+  const doneN = recent.filter(x => x.done.length).length;
+  const row = (x, i, list) => {
+    const { g, t, done } = x;
+    const isDone = done.length > 0;
+    const actual = done.map(e => fmtSets(e)).join(' / ');
+    return `<div class="menu-item ${isDone ? 'done' : ''}">
+      <button class="menu-check" data-act="menu-check" data-key="${esc(g.key)}" aria-label="${esc(g.exercise)}を${isDone ? '取り消す' : 'やった'}"><span>✓</span></button>
+      <div class="body">
+        <div class="row"><span class="num">${i + 1}</span><span class="name">${esc(g.exercise)}</span>${g.machine ? `<span class="tiny muted">${esc(g.machine)}</span>` : ''}<span class="spacer"></span>
+          ${list ? `<button class="mini" data-act="menu-move" data-ex="${esc(g.exercise)}" data-dir="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mini" data-act="menu-move" data-ex="${esc(g.exercise)}" data-dir="1" aria-label="下へ" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</div>
+        ${isDone ? `<div class="sets">✓ ${esc(actual)}</div>${t && targetLine(t) !== actual ? `<div class="meta">目標：${esc(targetLine(t))}</div>` : ''}`
+          : `<div class="sets" data-testid="target-sets">${t ? esc(targetLine(t)) : ''}</div>
+             ${t ? `<div class="meta">${t.source === 'custom' ? '🎯 自分で設定した目標' : `📈 ${esc(t.reason)}`}</div><div class="meta">前回 ${fmtDate(t.last.date)}：${esc(fmtSets(t.last))}</div>` : ''}`}
+        ${t?.nextNote && !isDone ? `<div class="small">📝 ${esc(t.nextNote)}</div>` : ''}
+        <div class="links">
+          ${isDone ? `<a href="#/entry/${encodeURIComponent(done[0].id)}">結果を直す</a>` : `<a href="#/entry/new?date=${today}&ex=${encodeURIComponent(g.exercise)}&target=1">数を変えて記録</a>`}
+          ${!isDone ? `<a href="#/target/${encodeURIComponent(g.key)}">目標を変える</a>` : ''}
+          ${list && !isDone ? `<a href="#" data-act="menu-hide" data-ex="${esc(g.exercise)}">メニューから外す</a>` : ''}
+        </div>
+      </div></div>`;
+  };
+  return `<section class="card" aria-label="次のメニュー">
+    <h2>次のメニュー：${esc(part)} <span class="right ${doneN && doneN === recent.length ? '' : 'muted'}">${doneN}/${recent.length} 完了</span></h2>
+    <div class="chips" style="margin-bottom:4px">${MAIN_PARTS.map(p => `<button class="chip ${p === part ? 'on' : ''}" data-act="target-part" data-part="${p}">${p}${p === sug.part ? ' ★' : ''}</button>`).join('')}</div>
+    ${sug.last ? `<div class="tiny muted" style="margin-bottom:4px">★ おすすめ：${esc(sug.part)}（最後に鍛えてから${daysSince(sug.last, today)}日）</div>` : ''}
+    <div class="tiny muted">上から順に。終わったら左の○をタップすると、目標どおりの内容で記録されます（違ったら「結果を直す」）。</div>
+    ${recent.map((x, i) => row(x, i, recent)).join('') || '<div class="muted small" style="padding:8px 0">この部位の最近（90日以内）の記録はありません</div>'}
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="timer" data-sec="${ctx.store.settings.restTimes?.[part] ?? ctx.store.settings.defaultRest ?? 90}">⏱ 休憩 ${ctx.store.settings.restTimes?.[part] ?? ctx.store.settings.defaultRest ?? 90}秒</button><span class="spacer"></span><a class="small" href="#/entry/new?date=${today}&part=${encodeURIComponent(part)}">＋ ほかの種目</a></div>
+    ${old.length ? `<details><summary>しばらくやっていない種目（${old.length}）</summary>${old.map((x, i) => row(x, i, null)).join('')}</details>` : ''}
+    ${hidden.length ? `<details><summary>メニューから外した種目（${hidden.length}）</summary>${hidden.map(x => `<div class="row" style="padding:6px 0"><span>${esc(x.g.exercise)}</span><span class="spacer"></span><button class="btn sm" data-act="menu-unhide" data-ex="${esc(x.g.exercise)}">戻す</button></div>`).join('')}</details>` : ''}
   </section>`;
 }
 on('target-part', (el) => {
   ctx.ui.targetPart = el.dataset.part;
   try { localStorage.setItem(PART_KEY, JSON.stringify({ date: ctx.today(), part: el.dataset.part })); } catch { }
   render();
+});
+on('menu-check', async (el) => {
+  const today = ctx.today();
+  const { recent, old } = menuData(today);
+  const x = [...recent, ...old].find(y => y.g.key === el.dataset.key);
+  if (!x) return;
+  ctx.ui.scrollTo = window.scrollY;
+  if (x.done.length) {
+    const auto = x.done.filter(e => e.source === 'menu');
+    if (auto.length !== x.done.length) { go(`#/entry/${encodeURIComponent(x.done[0].id)}`); return; }
+    if (!confirm(`${x.g.exercise} の記録を取り消しますか？`)) return;
+    for (const e of auto) await ctx.store.deleteWorkout(e.id);
+    bump(); toast('取り消しました'); render(); return;
+  }
+  if (!x.t) return;
+  const g = x.g;
+  await ctx.store.putWorkout({
+    id: uid('wo'), date: today, exercise: g.exercise, part: g.part || 'その他', machine: g.machine || '', unit: g.kind === 'weight' ? (x.t.unit || g.unit) : null,
+    sets: x.t.sets.map(s => ({ ...s })), pending: [], status: 'done', memo: '', form: '', hard: '', backPain: '', nextNote: '', raw: '', review: null, source: 'menu',
+  });
+  bump(); toast(`${g.exercise} を記録しました（違ったら「結果を直す」）`); render();
+});
+function saveMenuSetting(key, part, fn) {
+  const st = ctx.store.settings;
+  st[key] = { ...(st[key] || {}) };
+  st[key][part] = fn([...(st[key][part] || [])]);
+  return ctx.store.saveSettings();
+}
+on('menu-move', async (el) => {
+  const today = ctx.today();
+  const { part, recent } = menuData(today);
+  const names = recent.map(x => x.g.exercise);
+  const i = names.indexOf(el.dataset.ex), j = i + Number(el.dataset.dir);
+  if (i < 0 || j < 0 || j >= names.length) return;
+  [names[i], names[j]] = [names[j], names[i]];
+  await saveMenuSetting('menuOrder', part, () => names);
+  ctx.ui.scrollTo = window.scrollY; render();
+});
+on('menu-hide', async (el) => {
+  const { part } = menuData(ctx.today());
+  await saveMenuSetting('menuHidden', part, (a) => [...new Set([...a, el.dataset.ex])]);
+  ctx.ui.scrollTo = window.scrollY; toast(`${el.dataset.ex} をメニューから外しました（下の「外した種目」から戻せます）`); render();
+});
+on('menu-unhide', async (el) => {
+  const { part } = menuData(ctx.today());
+  await saveMenuSetting('menuHidden', part, (a) => a.filter(n => n !== el.dataset.ex));
+  ctx.ui.scrollTo = window.scrollY; render();
 });
 
 route(/^\/target\/(.+)$/, (m) => {
@@ -312,16 +381,18 @@ route(/^\/target\/(.+)$/, (m) => {
   const last = g.comparable.at(-1);
   const custom = (ctx.store.settings.targets || {})[key];
   const active = custom && last && custom.setAt >= last.date;
+  const auto = progressTarget(g, ctx.today());
   const u = g.kind === 'weight' ? g.unit : g.kind === 'sec' ? '秒' : '回';
   const html = `<section class="card">
     <h2>${esc(g.exercise)} <span class="right muted">${esc(g.label)}</span></h2>
     ${last ? `<div class="kv"><span class="small muted">前回 ${fmtDate(last.date, true)}</span><span style="text-align:right">${esc(fmtSets(last))}</span></div>` : ''}
     <label class="field" style="margin-top:10px"><span>次の目標</span>
-      <textarea id="target-text" style="min-height:90px">${esc(active ? custom.text : (last ? fmtSets({ sets: last.sets.filter(s => !s.q), unit: last.unit }) : ''))}</textarea></label>
-    <p class="tiny muted">例：25kg × 10回、40kg × 10回、55kg × 10回 × 3（単位は ${esc(u)}）。この目標は、次にこの種目を記録するまでホームに表示されます。記録したあとは、また「前回と同じ内容」が目標になります。</p>
+      <textarea id="target-text" style="min-height:90px">${esc(active ? custom.text : (auto ? fmtSets({ sets: auto.sets, unit: auto.unit }) : ''))}</textarea></label>
+    ${auto ? `<p class="small">📈 自動の目標：${esc(fmtSets({ sets: auto.sets, unit: auto.unit }))}<br><span class="tiny muted">${esc(auto.reason)}</span></p>` : ''}
+    <p class="tiny muted">例：25kg × 10回、40kg × 10回、55kg × 10回 × 3（単位は ${esc(u)}）。自分で決めた目標は、次にこの種目を記録するまで表示されます。記録したあとは、また自動の目標（前回より少し多い内容）に戻ります。</p>
     <div class="stack">
       <button class="btn primary big block" data-act="target-save" data-key="${esc(key)}">この目標にする</button>
-      ${active ? `<button class="btn block" data-act="target-clear" data-key="${esc(key)}">前回と同じ内容に戻す</button>` : ''}
+      ${active ? `<button class="btn block" data-act="target-clear" data-key="${esc(key)}">自動の目標に戻す</button>` : ''}
     </div>
   </section>`;
   return { title: '次の目標', back: '#/', nav: 'home', html };
@@ -343,7 +414,7 @@ on('target-save', async (el) => {
 on('target-clear', async (el) => {
   const st = ctx.store.settings;
   st.targets = { ...(st.targets || {}) }; delete st.targets[el.dataset.key];
-  await ctx.store.saveSettings(); toast('前回と同じ内容に戻しました'); go('#/');
+  await ctx.store.saveSettings(); toast('自動の目標に戻しました'); go('#/');
 });
 
 on('home-ocr', (el) => { const f = el.files?.[0]; el.value = ''; if (!f) return; ctx.ui.pendingOcr = f; go('#/paste'); });

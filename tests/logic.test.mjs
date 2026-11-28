@@ -108,18 +108,19 @@ test('移動平均と期間比較', async () => {
   console.log(pc4);
 });
 
-test('次の目標：既定は前回と同じ。自分の目標は次に記録するまで優先', async () => {
+test('次の目標：前回より少し多い内容を自動で出す（例の通り）', async () => {
   const { targetsForPart, fmtSets } = await import('../js/stats.js');
   const s = await fresh();
   const { groups } = analyzeGroups(s.workoutList());
-  const { recent } = targetsForPart(groups, '胸', {}, '2026-11-24');
-  const mp = recent.find(x => x.g.exercise === 'マルチプレス');
-  assert.equal(fmtSets({ sets: mp.t.sets, unit: mp.t.unit }), '25kg × 10回、40kg × 10回、55kg × 10回 × 3');
-  const key = mp.g.key;
-  const custom = { [key]: { setAt: '2026-11-24', unit: 'kg', sets: [{ w: 55, reps: 10, n: 4 }], text: '55kg × 10回 × 4' } };
-  assert.equal(targetsForPart(groups, '胸', custom, '2026-11-24').recent.find(x => x.g.exercise === 'マルチプレス').t.source, 'custom');
-  const old = { [key]: { ...custom[key], setAt: '2026-11-19' } };
-  assert.equal(targetsForPart(groups, '胸', old, '2026-11-24').recent.find(x => x.g.exercise === 'マルチプレス').t.source, 'auto');
+  const { recent } = targetsForPart(groups, '胸', {}, '2026-11-29');
+  const get = (n) => recent.find(x => x.g.exercise === n).t;
+  const cp = get('マシンチェストプレス'), mp = get('マルチプレス');
+  console.log(recent.map(x => `${x.g.exercise}: ${fmtSets({ sets: x.t.sets, unit: x.t.unit })} ｜ ${x.t.reason}`).join('\n'));
+  assert.equal(fmtSets({ sets: cp.sets, unit: cp.unit }), '47kg × 10回、55kg × 6回 × 3');
+  assert.equal(fmtSets({ sets: mp.sets, unit: mp.unit }), '25kg × 10回、40kg × 10回、55kg × 10回 × 3、62kg × 10回');
+  const key = recent.find(x => x.g.exercise === 'マルチプレス').g.key;
+  const custom = { [key]: { setAt: '2026-11-29', unit: 'kg', sets: [{ w: 55, reps: 10, n: 4 }], text: '55kg × 10回 × 4' } };
+  assert.equal(targetsForPart(groups, '胸', custom, '2026-11-29').recent.find(x => x.g.exercise === 'マルチプレス').t.source, 'custom');
 });
 
 test('スクショ読み取り結果の補正 → 記録として読める', async () => {

@@ -254,45 +254,140 @@ export function nutrition(day, checklist) {
   return res;
 }
 
-// ---------- 次の目標 ----------
-// 既定は「前回（確定した直近の記録）と同じ内容」。自分で設定した目標があれば、
-// それ以降にその種目を記録するまではそちらを優先する。
-export function targetFor(g, targets = {}) {
-  const last = g.comparable.at(-1);
-  if (!last) return null;
-  const custom = targets[g.key];
-  if (custom && custom.setAt >= last.date) {
-    return { source: 'custom', sets: custom.sets, unit: custom.unit ?? g.unit, text: custom.text, last, nextNote: last.nextNote || '' };
+// ---------- 次の目標（自動で少しずつ伸ばす） ----------
+const mode = (arr) => { const m = new Map(); for (const v of arr) m.set(v, (m.get(v) || 0) + 1); let best = null, bc = -1; for (const [v, c] of m) if (c > bc || (c === bc && v > best)) { best = v; bc = c; } return best; };
+const roundW = (w, unit) => unit === 'lb' ? Math.round(w) : Math.round(w * 2) / 2;
+
+// 同じ重量・同じ左右のセットをまとめ直す
+function compact(sets) {
+  const out = [];
+  for (const s of sets) {
+    const last = out[out.length - 1];
+    if (last && last.w === s.w && last.reps === s.reps && last.sec === s.sec && (last.side || null) === (s.side || null)) last.n += s.n || 1;
+    else out.push({ ...s, n: s.n || 1, q: !!s.q });
   }
-  const sets = confirmedSets(last).map(s => ({ ...s, q: false }));
-  return { source: 'auto', sets, unit: last.unit, last, nextNote: last.nextNote || '' };
+  return out;
 }
 
-// 部位ごとの「次の目標」一覧。recentDays 以内に記録がある種目を上に並べる。
-export function targetsForPart(groups, part, targets, today, recentDays = 90) {
+/**
+ * 前回の内容から「前回より少し多い」目標を作る。
+ * 重量種目：トップ重量の全セットが目標回数に届いたら、次の重量を1セット追加。
+ *          届いていなければ、セット数が少ない（3未満）ときはトップ重量のセットを1つ増やし、そうでなければ各セット+1回。
+ * 次の重量は、過去に使ったより重い重量があればそれ、なければ過去の重量の刻み幅（中央値）を足す。
+ * 目標回数は、この種目で一番多くやっている回数（例：10回、12回）。
+ */
+export function progressTarget(g, beforeDate) {
+  const hist = g.comparable.filter(e => !beforeDate || e.date < beforeDate);
+  let last = hist.at(-1);
+  const latestDone = g.entries.filter(e => e.status === 'done' && e.sets?.length && (!beforeDate || e.date < beforeDate)).at(-1);
+  // 最新の記録が「?」付きだけなら、古い確定記録ではなく最新の内容をそのまま目標にする
+  if (last && latestDone && latestDone.date > last.date && !confirmedSets(latestDone).length) last = null;
+  if (!last) {
+    // 確定した記録がない（?付きだけ等）→ 直近の記録をそのまま
+    const any = g.entries.filter(e => e.status === 'done' && e.sets?.length && (!beforeDate || e.date < beforeDate)).at(-1);
+    if (!any) return null;
+    return { source: 'repeat', sets: any.sets.map(s => ({ ...s })), unit: any.unit, last: any, reason: '確定した重量の記録がないため、前回と同じ内容です（?を外すと自動で伸ばします）', nextNote: any.nextNote || '' };
+  }
+  const cs = confirmedSets(last).map(s => ({ ...s, q: false }));
+  const base = { last, unit: last.unit, nextNote: last.nextNote || '', source: 'auto' };
+  if (g.kind === 'sec') {
+    const sets = compact(cs.map(s => ({ ...s, sec: s.sec + 5 })));
+    return { ...base, sets, reason: `前回 ${last.date.slice(5).replace('-', '/')} より各セット+5秒` };
+  }
+  if (g.kind === 'reps') {
+    const flat = cs.flatMap(s => Array.from({ length: s.n || 1 }, () => ({ ...s, n: 1 })));
+    const min = Math.min(...flat.map(s => s.reps));
+    const idx = flat.findIndex(s => s.reps === min);
+    flat[idx] = { ...flat[idx], reps: min + 1 };
+    return { ...base, sets: compact(flat), reason: `いちばん少なかったセット（${min}回）を+1回` };
+  }
+  const allSets = hist.slice(-12).flatMap(e => confirmedSets(e).flatMap(s => Array.from({ length: s.n || 1 }, () => s.reps)));
+  const R = mode(allSets) || 10;
+  const W = Math.max(...cs.map(s => s.w));
+  const top = cs.filter(s => s.w === W && !s.side);
+  const sided = cs.some(s => s.side === 'R' || s.side === 'L');
+  const topCount = cs.filter(s => s.w === W).reduce((a, s) => a + (s.n || 1), 0);
+  const topMinReps = Math.min(...cs.filter(s => s.w === W).map(s => s.reps));
+  const u = last.unit;
+  const fw = (w) => `${fmtNum(w, 2)}${u}`;
+  if (topMinReps >= R && !sided) {
+    const used = [...new Set(g.comparable.flatMap(e => confirmedSets(e).map(s => s.w)))].sort((a, b) => a - b);
+    let next = used.find(w => w > W);
+    let how = '過去に使った重量';
+    if (next == null) {
+      const diffs = used.slice(1).map((w, i) => w - used[i]).filter(d => d > 0).sort((a, b) => a - b);
+      const step = diffs.length ? diffs[Math.floor(diffs.length / 2)] : (u === 'lb' ? 5 : 2.5);
+      next = roundW(W + Math.min(Math.max(step, u === 'lb' ? 2 : 1), W * 0.2 || step), u);
+      how = `これまでの重量の刻み（約${fmtNum(step, 2)}${u}）`;
+    }
+    const sets = compact([...cs, { w: next, reps: R, n: 1, side: null, q: false }]);
+    return { ...base, sets, reason: `前回 ${fw(W)} が全セット${R}回できたので、${fw(next)} × ${R}回を1セット追加（${how}）` };
+  }
+  if (topCount < 3 && !sided) {
+    const best = Math.max(...cs.filter(s => s.w === W).map(s => s.reps));
+    const sets = compact([...cs, { w: W, reps: best, n: 1, side: null, q: false }]);
+    return { ...base, sets, reason: `前回 ${fw(W)} は${topCount}セットだったので、${fw(W)} × ${best}回を1セット追加` };
+  }
+  const sets = compact(cs.map(s => s.w === W && s.reps < R ? { ...s, reps: s.reps + 1 } : s));
+  return { ...base, sets, reason: `前回 ${fw(W)} が${R}回に届かなかったので、${fw(W)} のセットを各+1回（目標${R}回）` };
+}
+
+// 自分で設定した目標があれば、それ以降にその種目を記録するまではそちらを優先
+export function targetFor(g, targets = {}, beforeDate) {
+  const t = progressTarget(g, beforeDate);
+  if (!t) return null;
+  const custom = targets[g.key];
+  if (custom && custom.setAt >= t.last.date) {
+    return { ...t, source: 'custom', sets: custom.sets, unit: custom.unit ?? g.unit, text: custom.text, reason: '自分で設定した目標' };
+  }
+  return t;
+}
+
+// 重さの目安（並び順にだけ使う。lb は kg に直して比べる）
+const heavy = (x) => { const e = x.t?.last || x.g.last; const w = Math.max(0, ...confirmedSets(e).map(s => s.w || 0)); return x.g.unit === 'lb' ? w * 0.4536 : w; };
+
+/**
+ * 部位ごとのメニュー。90日以内に記録がある種目を、やる順に並べる。
+ * order: 自分で並べ替えた順（種目名の配列）。なければ重い種目から（多関節・高重量を先に）。
+ */
+export function targetsForPart(groups, part, targets, today, { recentDays = 90, order = [], hidden = [] } = {}) {
   const byEx = new Map();
   for (const g of groups.values()) {
-    if ((g.part || 'その他') !== part || !g.comparable.length) continue;
+    if ((g.part || 'その他') !== part || !g.entries.some(e => e.status === 'done' && e.sets?.length)) continue;
+    const lastOf = (x) => (x.entries.filter(e => e.status === 'done' && e.sets?.length).at(-1) || {}).date || '';
     const cur = byEx.get(g.exercise);
-    if (!cur || g.comparable.at(-1).date > cur.comparable.at(-1).date) byEx.set(g.exercise, g);
+    if (!cur || lastOf(g) > lastOf(cur) || (lastOf(g) === lastOf(cur) && g.comparable.length > cur.comparable.length)) byEx.set(g.exercise, g);
   }
   const cutoff = addDays(today, -recentDays);
-  const list = [...byEx.values()].map(g => ({ g, t: targetFor(g, targets) }))
-    .sort((a, b) => b.t.last.date.localeCompare(a.t.last.date));
-  return { recent: list.filter(x => x.t.last.date >= cutoff), old: list.filter(x => x.t.last.date < cutoff) };
+  let list = [...byEx.values()].map(g => ({ g, t: targetFor(g, targets, today), done: g.entries.filter(e => e.date === today && e.status === 'done') }))
+    .filter(x => x.t || x.done.length);
+  const lastDate = (x) => x.t?.last?.date || x.done[0]?.date || '';
+  list.sort((a, b) => {
+    const ia = order.indexOf(a.g.exercise), ib = order.indexOf(b.g.exercise);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    return heavy(b) - heavy(a) || lastDate(b).localeCompare(lastDate(a));
+  });
+  const isRecent = (x) => x.done.length || lastDate(x) >= cutoff;
+  return {
+    recent: list.filter(x => isRecent(x) && !hidden.includes(x.g.exercise)),
+    old: list.filter(x => !isRecent(x) && !hidden.includes(x.g.exercise)),
+    hidden: list.filter(x => hidden.includes(x.g.exercise)),
+  };
 }
 
-// 次に鍛える部位の候補：直近90日に記録がある部位のうち、最後に鍛えてから一番日が空いているもの
+// 次に鍛える部位の候補：45日以内に鍛えた部位のうち、今日以外で最後に鍛えてから一番日が空いているもの
 export function suggestPart(groups, today, parts) {
   const last = new Map();
   for (const g of groups.values()) {
-    const d = g.comparable.at(-1)?.date;
-    if (!d) continue;
-    const p = g.part || 'その他';
-    if (!last.has(p) || d > last.get(p)) last.set(p, d);
+    for (const e of g.comparable) {
+      if (e.date >= today) continue;
+      const p = g.part || 'その他';
+      if (!last.has(p) || e.date > last.get(p)) last.set(p, e.date);
+    }
   }
-  const cutoff = addDays(today, -90);
+  const cutoff = addDays(today, -45);
   const cands = parts.filter(p => last.has(p) && last.get(p) >= cutoff);
-  if (!cands.length) return parts.find(p => last.has(p)) || parts[0];
-  return cands.sort((a, b) => last.get(a).localeCompare(last.get(b)))[0];
+  if (!cands.length) return { part: parts[0], last: null };
+  const p = cands.sort((a, b) => last.get(a).localeCompare(last.get(b)) || parts.indexOf(a) - parts.indexOf(b))[0];
+  return { part: p, last: last.get(p) };
 }

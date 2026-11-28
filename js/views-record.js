@@ -210,8 +210,8 @@ function draftTarget(d) {
   const key = groupKey({ exercise: d.exercise.trim(), machine: d.machine.trim(), unit: kind === 'weight' ? d.unit : null, sets: kind === 'sec' ? [{ sec: 1 }] : [] });
   const g = analysis().groups.get(key);
   if (!g) return null;
-  const t = targetFor(g, ctx.store.settings.targets || {});
-  return t && t.source === 'custom' && t.last.date < d.date ? t : null;
+  const t = targetFor(g, ctx.store.settings.targets || {}, d.date);
+  return t && t.source !== 'repeat' ? t : null;
 }
 function prevPanel(d) {
   const tg = draftTarget(d);
