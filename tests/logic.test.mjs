@@ -149,3 +149,9 @@ test('実際のスクショ（11/28 ラットプルダウン・チェストプ�
     ['2026-11-28', 'ラットプルダウン', '32?x10x3,40?x10x3,47?x4x3'],
     ['2026-11-28', 'マシンチェストプレス', '47x10x1,55x6x2']]);
 });
+
+test('背中の種目のあとに胸の種目があっても部位がずれない', async () => {
+  const { parseLog, KNOWN_PARTS } = await import('../js/parser.js');
+  const w = parseLog('11/28\n●ラットプルダウン\n32kg × 10回 × 3\n●マシンチェストプレス\n47kg × 10回', { today: '2026-11-28', partOf: n => KNOWN_PARTS[n] }).records.filter(r => r.type === 'workout');
+  assert.deepEqual(w.map(x => x.part), ['背中', '胸']);
+});

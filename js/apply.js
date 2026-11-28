@@ -212,13 +212,22 @@ export async function importSeed(store, text = SEED_LOG) {
       }
       case 'cardio': {
         const key = keyN(`seed:cardio:${r.date}`);
-        if (!store.applied.has(key)) { newC.push(cardioFromRecord(r, key, 'seed')); store.applied.add(key); report.added++; }
+        if (!store.applied.has(key)) {
+          if (!store.cardioList().some(c => c.date === r.date && c.raw === r.raw)) { newC.push(cardioFromRecord(r, key, 'seed')); report.added++; }
+          store.applied.add(key);
+        }
         add(r.review ? 'review' : 'imported', '有酸素', r.date, r.raw, r.review?.join(' / '));
         break;
       }
       case 'workout': {
         const key = keyN(`seed:wo:${r.date}:${r.exercise}:${r.unit || kindOf(r)}`);
-        if (!store.applied.has(key)) { newW.push(workoutFromRecord(r, key, 'seed')); store.applied.add(key); report.added++; }
+        if (!store.applied.has(key)) {
+          // 貼り付けやスクショですでに記録してある同じ日・同じ種目（同じマシン・単位）があれば追加しない
+          const dup = store.workoutList().some(e => e.date === r.date && e.exercise === r.exercise && groupKey(e) === groupKey(r));
+          if (dup) report.skippedExisting = (report.skippedExisting || 0) + 1;
+          else { newW.push(workoutFromRecord(r, key, 'seed')); report.added++; }
+          store.applied.add(key);
+        }
         if (r.sets.some(s => s.q)) report.uncertainEntries++;
         const cat = r.status === 'done' ? '筋トレ' : '休養・中止';
         add(r.review ? 'review' : 'imported', cat, r.date, `【${r.exercise}】${r.raw}`, r.review?.join(' / '));

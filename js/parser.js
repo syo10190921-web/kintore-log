@@ -270,7 +270,7 @@ export function parseLog(text, opts = {}) {
         part = st.bullet === '体幹' ? '体幹' : (opts.partOf?.(ex.name) || st.part);
       } else {
         exName = st.lastNamed || st.bullet; machine = st.machine;
-        part = st.part || (exName && opts.partOf?.(exName));
+        part = (exName && opts.partOf?.(exName)) || st.part;
       }
       if (!exName) { push({ type: 'unparsed', raw, reason: '種目名が分からない（●種目名 の行を付けてください）' }); return; }
       if (!date) { needDate(raw); return; }
@@ -302,7 +302,7 @@ export function parseLog(text, opts = {}) {
     const text = norm(content).trim();
     if (dated && exName) {
       const status = /静養|休養|休み|ナシ|なし|オフ/.test(text) ? 'rest' : 'cancel';
-      const e = push({ type: 'workout', date, exercise: exName, part: st.part || opts.partOf?.(exName) || 'その他', machine: st.machine || '', unit: null, sets: [], status, memo: text, ...deriveTags(text), raw, review: null });
+      const e = push({ type: 'workout', date, exercise: exName, part: (st.bullet === '体幹' ? '体幹' : opts.partOf?.(exName)) || st.part || 'その他', machine: st.machine || '', unit: null, sets: [], status, memo: text, ...deriveTags(text), raw, review: null });
       st.lastEntry[exName] = e;
       return;
     }
@@ -475,7 +475,7 @@ export function parseLog(text, opts = {}) {
 export const KNOWN_PARTS = {
   'ラットプルダウン': '背中', 'シーテッドロー': '背中', 'バックエクステンション': '背中', 'ストレートアームプルダウン': '背中', 'デッドリフト': '背中', '懸垂': '背中',
   'マシンアームカール': '二頭', 'ダンベルカール': '二頭',
-  'ショルダープレスマシン': '肩', 'ショルダープレス': '肩', 'リアデルトフライ': '肩', 'サイドレイズ': '肩',
+  'ショルダープレスマシン': '肩', 'ショルダープレス': '肩', 'リアデルトフライ': '肩', 'サイドレイズ': '肩', 'ラテラルライズ': '肩',
   'アブドミナルクランチ': '腹筋', 'ナチュラル腹筋': '腹筋',
   'マシンチェストプレス': '胸', 'マルチプレス': '胸', 'シーテッドディップス': '胸', 'ディップス': '胸', 'バタフライ': '胸', 'ベンチプレス': '胸', 'ダンベルフライ': '胸', 'ケーブルクロスオーバー': '胸', 'インクラインチェストプレス': '胸', 'ペックフライ': '胸',
   'ローププレスダウン': '三頭', 'オーバーヘッドトライセプスエクステンション': '三頭',

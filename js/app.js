@@ -2,6 +2,8 @@
 import { ctx, render, installEvents, toast } from './core.js';
 import { Store, idbBackend } from './store.js';
 import { importSeed } from './apply.js';
+import { SEED_VERSION } from './seed-log.js';
+import { KNOWN_PARTS } from './parser.js';
 import { installChartHandlers } from './charts.js';
 import './views-main.js';
 import './views-record.js';
@@ -20,6 +22,16 @@ async function boot() {
   window.addEventListener('hashchange', () => render());
   await render();
   if (seeded) toast('過去ログを取り込みました（設定 › 取り込み結果）');
+  // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
+  if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {
+    const before = ctx.store.workouts.size;
+    const r = await importSeed(ctx.store);
+    // 貼り付け・スクショで部位がずれて保存されたものを直す（例：胸の種目が「背中」になっていた）
+    const fixed = ctx.store.workoutList().filter(e => e.source !== 'seed' && KNOWN_PARTS[e.exercise] && e.part !== KNOWN_PARTS[e.exercise]).map(e => ({ ...e, part: KNOWN_PARTS[e.exercise] }));
+    if (fixed.length) await ctx.store.putWorkouts(fixed);
+    ctx.store.settings.seedVersion = SEED_VERSION; await ctx.store.saveSettings();
+    if (!seeded) { await render(); toast(`11/28までのログを反映しました（追加 ${ctx.store.workouts.size - before}件${r.skippedExisting ? `・記録済み ${r.skippedExisting}件はそのまま` : ''}）`); }
+  }
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch(() => { });
