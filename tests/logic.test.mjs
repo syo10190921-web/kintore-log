@@ -156,3 +156,22 @@ test('背中の種目のあとに胸の種目があっても部位がずれな�
   const w = parseLog('11/28\n●ラットプルダウン\n32kg × 10回 × 3\n●マシンチェストプレス\n47kg × 10回', { today: '2026-11-28', partOf: n => KNOWN_PARTS[n] }).records.filter(r => r.type === 'workout');
   assert.deepEqual(w.map(x => x.part), ['背中', '胸']);
 });
+
+test('コーチ：2〜3種目に絞る（多関節がメイン・動きがかぶらない）', async () => {
+  const { targetsForPart } = await import('../js/stats.js');
+  const { pickMenu, suggestRotation } = await import('../js/coach.js');
+  const { fmtSets } = await import('../js/stats.js');
+  const s = await fresh();
+  const { groups } = analyzeGroups(s.workoutList());
+  const today = '2026-11-29';
+  const show = (part, n) => { const d = targetsForPart(groups, part, {}, today); const m = pickMenu([...d.recent, ...d.old], n, today, [], s.workoutList()); console.log(part, n, m.map(x => `${x.g.exercise}${x.coach.caution ? '(腰注意)' : ''}[${fmtSets({ sets: x.t.sets, unit: x.t.unit })}]`).join(' → ')); return m; };
+  const chest = show('胸', 3);
+  assert.equal(chest.length, 3);
+  assert.equal(new Set(chest.map(x => x.g.exercise)).size, 3);
+  assert.ok(['マルチプレス', 'ベンチプレス', 'マシンチェストプレス', 'インクラインチェストプレス'].includes(chest[0].g.exercise));
+  assert.equal(show('胸', 2).length, 2);
+  show('背中', 3); show('肩', 3); show('脚', 3); show('二頭', 2); show('三頭', 2);
+  const r = suggestRotation(groups, today);
+  console.log('次の部位', r);
+  assert.equal(r.part, '脚');
+});

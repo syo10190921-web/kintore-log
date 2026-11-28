@@ -323,6 +323,11 @@ export function progressTarget(g, beforeDate) {
     const sets = compact([...cs, { w: next, reps: R, n: 1, side: null, q: false }]);
     return { ...base, sets, reason: `前回 ${fw(W)} が全セット${R}回できたので、${fw(next)} × ${R}回を1セット追加（${how}）` };
   }
+  if (topMinReps < 6) {
+    // 回数が少なすぎる（筋肥大には6〜12回が目安）→ まず回数を増やす
+    const sets = compact(cs.map(s => s.w === W && s.reps < 6 ? { ...s, reps: Math.min(R, s.reps + 2) } : s));
+    return { ...base, sets, reason: `前回 ${fw(W)} が${topMinReps}回と少なめ。筋肉を大きくするには6〜12回が目安なので、まず回数を+2回` };
+  }
   if (topCount < 3 && !sided) {
     const best = Math.max(...cs.filter(s => s.w === W).map(s => s.reps));
     const sets = compact([...cs, { w: W, reps: best, n: 1, side: null, q: false }]);
