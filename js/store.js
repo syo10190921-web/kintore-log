@@ -107,6 +107,7 @@ export class Store {
   async putCardio(c) { c.updatedAt = Date.now(); c.createdAt ||= Date.now(); this.cardio.set(c.id, c); await this.b.put('cardio', c); }
   async putCardios(cs) { const t = Date.now(); for (const c of cs) { c.updatedAt = t; c.createdAt ||= t; this.cardio.set(c.id, c); } await this.b.putMany('cardio', cs); }
   async deleteCardio(id) { this.cardio.delete(id); await this.b.del('cardio', id); }
+  async deleteDay(date) { this.days.delete(date); await this.b.del('days', date); }
   async putDays(ds) { const t = Date.now(); for (const d of ds) { d.updatedAt = t; this.days.set(d.date, d); } await this.b.putMany('days', ds); }
   async saveSettings() { await this.b.put('kv', { key: 'settings', value: this.settings }); }
   async saveApplied() { await this.b.put('kv', { key: 'applied', value: [...this.applied] }); }

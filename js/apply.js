@@ -109,7 +109,8 @@ export function buildPlan(store, text, { today, defaultDate }) {
 
 export async function commitPlan(store, plan) {
   const days = new Map();
-  const getDay = (date) => { if (!days.has(date)) days.set(date, store.ensureDay(date)); return days.get(date); };
+  const prevDays = [];
+  const getDay = (date) => { if (!days.has(date)) { const cur = store.day(date); prevDays.push({ date, prev: cur ? structuredClone(cur) : null }); days.set(date, store.ensureDay(date)); } return days.get(date); };
   const newWorkouts = [], newCardio = [], removeIds = [];
   let count = 0;
   for (const it of plan.items) {
@@ -149,12 +150,26 @@ export async function commitPlan(store, plan) {
       }
     }
   }
+  const removed = removeIds.map(id => store.workouts.get(id)).filter(Boolean).map(e => structuredClone(e));
   for (const id of removeIds) await store.deleteWorkout(id);
   if (days.size) await store.putDays([...days.values()]);
   if (newWorkouts.length) await store.putWorkouts(newWorkouts);
   if (newCardio.length) await store.putCardios(newCardio);
   store.emit();
-  return { count, workouts: newWorkouts.length, cardio: newCardio.length, dates: [...days.keys()] };
+  const undo = { days: prevDays, workoutIds: newWorkouts.map(e => e.id), cardioIds: newCardio.map(c => c.id), removed };
+  return { count, workouts: newWorkouts.length, cardio: newCardio.length, dates: [...days.keys()], undo };
+}
+
+// 保存の取り消し（commitPlan の戻り値の undo を使う）
+export async function undoCommit(store, undo) {
+  for (const id of undo.workoutIds || []) await store.deleteWorkout(id);
+  for (const id of undo.cardioIds || []) await store.deleteCardio(id);
+  if (undo.removed?.length) await store.putWorkouts(undo.removed.map(e => structuredClone(e)));
+  for (const { date, prev } of undo.days || []) {
+    if (prev) await store.putDay(structuredClone(prev)); else await store.deleteDay(date);
+  }
+  for (const id of undo.photoIds || []) await store.deletePhoto(id);
+  store.emit();
 }
 
 /**

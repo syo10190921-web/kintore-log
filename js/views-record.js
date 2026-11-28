@@ -3,7 +3,7 @@ import { ctx, route, on, go, render, toast, entryHtml, checklistHtml, proteinSum
 import { esc, fmtNum, fmtDate, addDays, uid, fmtSec } from './util.js';
 import { MEAL_SLOTS, KNOWN_PARTS, PARTS } from './parser.js';
 import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel, volumeLabel, setCount, groupKey, targetFor } from './stats.js';
-import { buildPlan, commitPlan } from './apply.js';
+import { buildPlan, commitPlan, undoCommit } from './apply.js';
 import { cleanOcrText } from './ocr-clean.js';
 import { cardioText } from './views-main.js';
 
@@ -540,8 +540,8 @@ on('ocr-attach', (el) => { pasteState().attach = el.checked; });
 const OCR_STEP = { 'loading tesseract core': '読み取り機能を準備中', 'initializing tesseract': '読み取り機能を準備中', 'loading language traineddata': '文字データを読み込み中（初回のみ少し時間がかかります）', 'initializing api': '準備中', 'recognizing text': '文字を読み取り中' };
 async function runOcr(file) {
   const ps = pasteState();
-  const status = (t) => { const el = document.getElementById('ocr-status'); if (el) el.textContent = t; };
-  status('準備中…');
+  const status = (t, bad) => { const el = document.getElementById('ocr-status'); if (el) { el.textContent = t; el.className = bad ? 'notice warn' : 'notice info'; el.style.marginTop = '8px'; } };
+  status('準備中…（この画面のままお待ちください）');
   try {
     const { ocrImage } = await import('./ocr.js');
     const raw = await ocrImage(file, (m) => {
@@ -550,19 +550,68 @@ async function runOcr(file) {
     });
     const names = [...new Set([...Object.keys(KNOWN_PARTS), ...ctx.store.workoutList().map(e => e.exercise)])];
     const text = cleanOcrText(raw, names);
-    if (!text.trim()) { status('文字を読み取れませんでした。文字が大きく写ったスクショで試してください。'); return; }
-    ps.text = text; ps.image = await resizeImage(file); ps.attach = true;
-    ps.ocrNote = '読み取りました。内容を確認して、違うところは下の欄で直してから「読み取る」を押し直せます。';
-    try { localStorage.setItem(DRAFT_KEY, text); } catch { }
-    ps.plan = buildPlan(ctx.store, ps.text, { today: ctx.today(), defaultDate: ps.date });
-    ps.plan.noteDate = ps.date;
-    render();
-    setTimeout(() => document.getElementById('preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    if (!text.trim()) { status('⚠ 文字を読み取れませんでした。文字が大きく写ったスクショで試してください。', true); return; }
+    const image = await resizeImage(file);
+    const plan = buildPlan(ctx.store, text, { today: ctx.today(), defaultDate: ps.date });
+    // 読み取れた分はそのまま自動で保存（保存済みと食い違うものは既存を残す）。結果画面から取り消し・修正ができる。
+    const r = await commitPlan(ctx.store, plan);
+    const date = r.dates.sort().at(-1) || plan.items.find(i => i.date)?.date || ps.date;
+    if (r.count > 0) {
+      const photoId = uid('ph');
+      await ctx.store.putPhoto({ id: photoId, date, slot: 'workout', type: image.type || 'image/jpeg', blob: image, createdAt: Date.now() });
+      r.undo.photoIds = [photoId];
+    }
+    bump();
+    ctx.ui.lastAuto = { text, raw, plan, result: r, date, image, at: Date.now() };
+    ctx.ui.paste = null;
+    try { localStorage.removeItem(DRAFT_KEY); } catch { }
+    go('#/saved', true);
   } catch (e) {
     console.error(e);
-    status('読み取りに失敗しました：' + (e.message || e));
+    status('⚠ 読み取りに失敗しました：' + (e.message || e) + '（もう一度試すか、メモの文字をコピーして下の欄に貼り付けてください）', true);
   }
 }
+
+route(/^\/saved$/, () => {
+  const a = ctx.ui.lastAuto;
+  if (!a) return { title: '記録しました', back: '#/', nav: 'home', html: '<div class="empty">表示する結果がありません</div>' };
+  const items = a.plan.items;
+  const saved = items.filter(i => i.include && !(i.conflict && i.mode === 'keep') && !['unparsed', 'skipped'].includes(i.kind));
+  const kept = items.filter(i => i.conflict && i.mode === 'keep');
+  const same = items.filter(i => i.same);
+  const unparsed = items.filter(i => i.kind === 'unparsed');
+  const label = (i) => i.kind === 'meal' ? `${MEAL_KIND[i.slot] || ''}食` : i.label;
+  const list = (arr) => arr.map(i => `<div class="entry"><div class="name">${esc(label(i))}</div><div class="sets">${esc(i.text)}</div>${i.review?.length ? `<div class="tiny" style="color:var(--warn)">要確認：${i.review.map(esc).join(' / ')}</div>` : ''}${i.conflict ? `<div class="tiny muted">${esc(i.conflict)}</div>` : ''}</div>`).join('');
+  const html = `
+  ${saved.length ? `<div class="notice good"><b>✅ ${fmtDate(a.date, true)} の記録に保存しました（${saved.length}件）</b></div>` : `<div class="notice warn"><b>新しく保存したものはありません</b>${same.length ? '<br>同じ内容がすでに記録されていました。' : '<br>筋トレの記録として読み取れる行がありませんでした。下の「読み取った文字」を確認してください。'}</div>`}
+  ${saved.length ? `<section class="card"><h2>保存した内容</h2>${list(saved)}</section>` : ''}
+  ${kept.length ? `<section class="card"><h2>保存済みの内容を残したもの</h2><p class="small muted">同じ日・同じ種目に別の内容がすでにあったため、上書きしていません。読み取った内容にしたい場合は「直して保存し直す」から「置き換える」を選んでください。</p>${list(kept)}</section>` : ''}
+  ${same.length ? `<section class="card"><h2>すでに記録済み（同じ内容）</h2>${list(same)}</section>` : ''}
+  ${unparsed.length ? `<section class="card"><h2>読み取れなかった行（保存していません）</h2>${unparsed.map(i => `<pre class="raw">${esc(i.text)}</pre>`).join('')}</section>` : ''}
+  <div class="stack">
+    <button class="btn primary big block" data-act="go" data-to="#/day/${a.date}">この日の記録を見る</button>
+    <button class="btn block" data-act="auto-edit">読み取った文字を直して保存し直す</button>
+    ${saved.length ? '<button class="btn block danger" data-act="auto-undo">今の保存を取り消す</button>' : ''}
+  </div>
+  <details style="margin-top:12px"><summary>読み取った文字</summary><pre class="raw">${esc(a.text)}</pre></details>`;
+  return { title: 'スクショから記録', back: '#/', nav: 'home', html };
+});
+on('auto-undo', async () => {
+  const a = ctx.ui.lastAuto; if (!a) return;
+  if (!confirm('今のスクショから保存した内容を取り消しますか？')) return;
+  await undoCommit(ctx.store, a.result.undo);
+  bump(); ctx.ui.lastAuto = null; toast('取り消しました'); go('#/', true);
+});
+on('auto-edit', async () => {
+  const a = ctx.ui.lastAuto; if (!a) return;
+  await undoCommit(ctx.store, a.result.undo);
+  bump();
+  const ps = pasteState();
+  ps.text = a.text; ps.date = a.date; ps.image = a.image; ps.attach = true; ps.plan = buildPlan(ctx.store, a.text, { today: ctx.today(), defaultDate: a.date }); ps.plan.noteDate = a.date;
+  ps.ocrNote = 'いったん保存を取り消しました。下の欄で直して「読み取る」→「この内容で保存」を押してください。';
+  ctx.ui.lastAuto = null;
+  go('#/paste', true);
+});
 on('paste-save', async () => {
   const ps = pasteState();
   const r = await commitPlan(ctx.store, ps.plan);
