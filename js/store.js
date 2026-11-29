@@ -85,7 +85,7 @@ export class Store {
     this.days = new Map(days.map(d => [d.date, d]));
     this.workouts = new Map(wos.map(w => [w.id, w]));
     this.cardio = new Map(cardio.map(c => [c.id, c]));
-    this.photoMeta = new Map(photos.map(p => [p.id, { id: p.id, date: p.date, slot: p.slot, type: p.type, createdAt: p.createdAt }]));
+    this.photoMeta = new Map(photos.map(p => [p.id, { id: p.id, date: p.date, slot: p.slot, type: p.type, createdAt: p.createdAt, note: p.note || '' }]));
     const kvm = new Map(kv.map(x => [x.key, x.value]));
     this.settings = { ...defaultSettings(), ...(kvm.get('settings') || {}) };
     this.applied = new Set(kvm.get('applied') || []);
@@ -116,9 +116,14 @@ export class Store {
 
   async putPhoto(p) { // {id,date,slot,type,blob|dataUrl,createdAt}
     await this.b.put('photos', p);
-    this.photoMeta.set(p.id, { id: p.id, date: p.date, slot: p.slot, type: p.type, createdAt: p.createdAt });
+    this.photoMeta.set(p.id, { id: p.id, date: p.date, slot: p.slot, type: p.type, createdAt: p.createdAt, note: p.note || '' });
   }
   async getPhoto(id) { return this.b.get('photos', id); }
+  async updatePhoto(id, patch) {
+    const p = await this.b.get('photos', id); if (!p) return;
+    Object.assign(p, patch); await this.b.put('photos', p);
+    const m = this.photoMeta.get(id); if (m) Object.assign(m, patch);
+  }
   async deletePhoto(id) { this.photoMeta.delete(id); await this.b.del('photos', id); }
   photosFor(date, slot) {
     return [...this.photoMeta.values()].filter(p => p.date === date && (!slot || p.slot === slot)).sort((a, b) => a.createdAt - b.createdAt);

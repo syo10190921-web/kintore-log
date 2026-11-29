@@ -1,5 +1,6 @@
 // 種目別・体重と食事
-import { ctx, route, on, render, toast, entryHtml, proteinSummary, analysis, bump, cmpDetail } from './core.js';
+import { ctx, route, on, render, toast, entryHtml, proteinSummary, analysis, bump, cmpDetail, muscleCard } from './core.js';
+import { hydratePhotos, resizeImage } from './views-record.js';
 import { esc, fmtNum, fmtDate, dateNum, addDays, round } from './util.js';
 import { PARTS } from './parser.js';
 import { fmtSets, volume, volumeLabel, setCount, confirmedSets, weightPoints, movingAverage, periodCompare, nutrition, kindOf } from './stats.js';
@@ -51,6 +52,7 @@ route(/^\/ex\/(.+)$/, (m, q) => {
 
   ${latest && latest !== cur ? `<div class="notice warn small">最新の記録（${fmtDate(latest.date)}）は${latest.status !== 'done' ? '休養・中止' : latest.review?.length ? '要確認' : '「?」付き重量のみ'}のため比較対象外です。比較は確定した記録どうしで行います。</div>` : ''}
 
+  <section class="card"><h2>鍛える部位</h2>${muscleCard(ex, g.part)}</section>
   <section class="card"><h2>前回と今回</h2>
     ${cur ? `
       ${curInf?.prev ? `<div class="kv"><span class="muted small">前回 ${fmtDate(curInf.prev.date, true)}</span><span style="text-align:right">${esc(fmtSets(curInf.prev))}<br><span class="tiny muted">${setCount(curInf.prev)}セット・${volumeLabel(curInf.prev)}</span></span></div>` : ''}
@@ -144,6 +146,7 @@ route(/^\/body$/, (m, q) => {
     </table></details>
   </section>
 
+  ${bodyPhotoCard()}
   <section class="card"><h2>推移を見比べる <span class="right muted">${RANGES.find(r => r[0] === range)[1]}</span></h2>
     <div class="chart-title">体重（kg）</div>
     ${chart([{ name: '体重', color: C1, type: 'dots', points: pts.filter(inR).map(p => ({ x: dateNum(p.date), y: p.w, tip: `${fmtNum(p.w, 2)}kg` })) }], { xMin, xMax, height: 110, yFmt: v => fmtNum(v, 1) })}
@@ -168,9 +171,49 @@ route(/^\/body$/, (m, q) => {
     </table>
     <p class="tiny muted">* 数字が不明な項目がある日（記録済み分の合計）。</p>
   </section>`;
-  return { title: '体重・食事', nav: 'body', html };
+  return { title: '体重・食事', nav: 'body', html, after: () => hydratePhotos() };
 });
 on('body-target', async (el) => {
   ctx.store.settings[el.dataset.key] = el.value.trim() === '' ? null : Number(el.value);
   await ctx.store.saveSettings(); toast('目標を保存しました'); ctx.ui.scrollTo = window.scrollY; render();
 });
+
+// ---------- 体型写真 ----------
+function weightNear(date) {
+  const pts = weightPoints(ctx.store.dayList()).filter(p => p.date <= date && dateNum(p.date) >= dateNum(date) - 7);
+  return pts.at(-1) || null;
+}
+function bodyPhotoCard() {
+  const list = [...ctx.store.photoMeta.values()].filter(p => p.slot === 'body').sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const wtxt = (d) => { const w = weightNear(d); return w ? `${fmtNum(w.w, 2)}kg${w.date !== d ? `（${fmtDate(w.date)}計測）` : ''}` : '体重の記録なし'; };
+  const first = list.at(-1), latest = list[0];
+  let compare = '';
+  if (list.length >= 2) {
+    const w1 = weightNear(first.date), w2 = weightNear(latest.date);
+    compare = `<h3>最初と最新を比べる</h3><div class="compare">
+      ${[first, latest].map(p => `<div><img alt="体型写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}"><div class="small">${fmtDate(p.date, true)}</div><div class="tiny muted">${wtxt(p.date)}</div></div>`).join('')}
+    </div>${w1 && w2 ? `<p class="small">体重 ${fmtNum(w1.w, 2)} → ${fmtNum(w2.w, 2)}kg（${w2.w - w1.w >= 0 ? '+' : ''}${fmtNum(round(w2.w - w1.w, 2), 2)}kg）・${Math.round((Date.parse(latest.date) - Date.parse(first.date)) / 86400000)}日間</p>` : ''}`;
+  }
+  return `<section class="card" aria-label="体型写真"><h2>体型写真 <span class="right muted">${list.length}枚</span></h2>
+    <label class="btn primary block filebtn">📷 体型写真を追加<input type="file" accept="image/*" multiple data-change="bodyphoto-add"></label>
+    <p class="tiny muted">同じ場所・同じ時間帯・同じポーズ（正面・横・後ろ）で、2〜4週間に1回撮ると変化が分かりやすくなります。写真はこの端末の中だけに保存されます（バックアップには含まれます）。</p>
+    ${compare}
+    ${list.length ? `<h3>記録</h3><div class="bodyphotos">${list.map(p => `<div class="bodyphoto">
+      <img alt="体型写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}">
+      <div>
+        <div class="row"><input type="date" value="${p.date}" data-change="bodyphoto-date" data-id="${esc(p.id)}" style="min-height:36px;padding:4px 8px" aria-label="撮影日"></div>
+        <div class="tiny muted" style="margin:2px 0 4px">体重：${wtxt(p.date)}</div>
+        <textarea placeholder="フィードバック（例：肩が丸くなってきた／お腹まわりは維持／次は背中の広がりを意識）" data-change="bodyphoto-note" data-id="${esc(p.id)}" style="min-height:84px;font-size:15px">${esc(p.note || '')}</textarea>
+      </div></div>`).join('')}</div>` : ''}
+  </section>`;
+}
+on('bodyphoto-add', async (el) => {
+  const files = [...(el.files || [])]; el.value = '';
+  for (const f of files) {
+    const blob = await resizeImage(f, 1600);
+    await ctx.store.putPhoto({ id: `ph:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, date: ctx.today(), slot: 'body', type: blob.type || 'image/jpeg', blob, note: '', createdAt: Date.now() });
+  }
+  if (files.length) { toast(`${files.length}枚を保存しました。日付とフィードバックを入れられます`); ctx.ui.scrollTo = window.scrollY; render(); }
+});
+on('bodyphoto-note', async (el) => { await ctx.store.updatePhoto(el.dataset.id, { note: el.value }); toast('フィードバックを保存しました'); });
+on('bodyphoto-date', async (el) => { if (!el.value) return; await ctx.store.updatePhoto(el.dataset.id, { date: el.value }); toast('日付を変更しました'); ctx.ui.scrollTo = window.scrollY; render(); });

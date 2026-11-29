@@ -19,7 +19,7 @@ async function photoUrl(id) {
   urlCache.set(id, u);
   return u;
 }
-async function hydratePhotos(root = document) {
+export async function hydratePhotos(root = document) {
   for (const img of root.querySelectorAll('img[data-photo]')) img.src = await photoUrl(img.dataset.photo);
 }
 function photosHtml(date, slot) {
@@ -27,7 +27,7 @@ function photosHtml(date, slot) {
   return `<div class="thumbs">${ps.map(p => `<img class="thumb" alt="写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}">`).join('')}
     <label class="btn sm filebtn">📷 ${slot === 'steps' ? 'スクショを添付' : '写真を添付'}<input type="file" accept="image/*" multiple data-change="photo-add" data-date="${date}" data-slot="${slot}"></label></div>`;
 }
-async function resizeImage(file, max = 1600) {
+export async function resizeImage(file, max = 1600) {
   try {
     const bmp = await createImageBitmap(file);
     const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));

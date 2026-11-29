@@ -230,3 +230,17 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .sheet ul { margin: 0; padding-left: 1.2em; }
 .sheet li { margin: 2px 0; }
 .sheet p { margin: 4px 0; }
+
+:root { --mus-body: #262626; --mus-base: #3a3a3a; --mus-primary: #e5484d; --mus-secondary: #f0a35e; }
+.illust-wrap { display: flex; justify-content: center; margin: 8px 0; }
+.food-illust { width: 140px; height: 116px; }
+.body-illust { width: 100%; max-width: 360px; height: auto; }
+.legend-row { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.legend-row i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.linkish { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.menu-item .name.linkish { font-weight: 700; }
+.bodyphotos { display: grid; gap: 12px; }
+.bodyphoto { display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
+.bodyphoto img { width: 96px; height: 128px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }

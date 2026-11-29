@@ -1,6 +1,8 @@
 // アプリ共通：ルーティング・イベント・共通部品
 import { todayJST, esc, fmtNum, fmtDate } from './util.js';
 import { foodInfo } from './foods.js';
+import { foodSvg, bodySvg, musclesFor, MUSCLE_NAME } from './illust.js';
+import { COACH } from './coach.js';
 import { analyzeGroups, fmtSets, kindOf, volumeLabel, setCount, hasOpenReview, isComparable, nutrition } from './stats.js';
 
 export const ctx = { store: null, today: () => todayJST(), ui: {} };
@@ -214,6 +216,7 @@ on('food-info', (el) => {
   ov.className = 'sheet-bg';
   ov.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(it.label)}">
     <div class="row"><h2 style="margin:0;font-size:18px">${esc(it.label)}</h2><span class="spacer"></span><button class="btn sm" data-close>閉じる</button></div>
+    <div class="illust-wrap">${foodSvg(it.label)}</div>
     ${f ? `<p>${esc(f.summary)}</p>
       <h3>効能・効果</h3><ul>${f.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
       <h3>体づくりでのポイント</h3><p>${esc(f.body)}</p>
@@ -238,3 +241,23 @@ export function dayHasData(d) {
   if (!d) return false;
   return d.weight != null || d.steps != null || d.rest || (d.notes || '').trim() || Object.values(d.checks || {}).some(Boolean) || Object.values(d.meals || {}).some(m => m && (m.text || m.protein != null || m.kcal != null)) || d.bodyFat != null || d.muscleMass != null;
 }
+
+// 鍛える部位のイラスト（種目名をタップ）
+export function muscleCard(exercise, part) {
+  const m = musclesFor(exercise, part);
+  const list = (ids) => ids.map(id => esc(MUSCLE_NAME[id])).join('、') || '—';
+  return `<div class="illust-wrap">${bodySvg(m.primary, m.secondary)}</div>
+    <div class="legend-row"><span><i style="background:var(--mus-primary)"></i>主に鍛える：${list(m.primary)}</span>${m.secondary.length ? `<span><i style="background:var(--mus-secondary)"></i>補助的に使う：${list(m.secondary)}</span>` : ''}</div>
+    ${COACH[exercise]?.role ? `<p class="small">💪 ${esc(COACH[exercise].role)}</p>` : ''}`;
+}
+on('ex-muscles', (el) => {
+  const ov = document.createElement('div');
+  ov.className = 'sheet-bg';
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(el.dataset.ex)}で鍛える部位">
+    <div class="row"><h2 style="margin:0;font-size:18px">${esc(el.dataset.ex)}</h2><span class="spacer"></span><button class="btn sm" data-close>閉じる</button></div>
+    ${muscleCard(el.dataset.ex, el.dataset.part)}
+    <a class="btn block" style="margin-top:10px" href="#/ex/${encodeURIComponent(el.dataset.ex)}" data-close>記録と推移を見る</a>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); });
+});

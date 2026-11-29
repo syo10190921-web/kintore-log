@@ -317,7 +317,7 @@ function targetCard(today) {
     return `<div class="menu-item ${isDone ? 'done' : ''}">
       <button class="menu-check" data-act="menu-check" data-key="${esc(g.key)}" aria-label="${esc(g.exercise)}を${isDone ? '取り消す' : 'やった'}"><span>✓</span></button>
       <div class="body">
-        <div class="row"><span class="num">${i + 1}</span><span class="name">${esc(g.exercise)}</span>${g.machine ? `<span class="tiny muted">${esc(g.machine)}</span>` : ''}${pinned.includes(g.exercise) ? '<span class="badge">自分で追加</span>' : ''}</div>
+        <div class="row"><span class="num">${i + 1}</span><button class="name linkish" data-act="ex-muscles" data-ex="${esc(g.exercise)}" data-part="${esc(g.part || '')}">${esc(g.exercise)} <span class="tiny" style="color:var(--accent)">部位 ›</span></button>${g.machine ? `<span class="tiny muted">${esc(g.machine)}</span>` : ''}${pinned.includes(g.exercise) ? '<span class="badge">自分で追加</span>' : ''}</div>
         ${coach?.role ? `<div class="meta coach">💪 ${esc(coach.role)}</div>` : ''}
         ${isDone ? `<div class="sets">✓ ${esc(actual)}</div>${t && targetLine(t) !== actual ? `<div class="meta">目標：${esc(targetLine(t))}</div>` : ''}`
           : `<div class="sets" data-testid="target-sets">${t ? esc(targetLine(t)) : ''}</div>
