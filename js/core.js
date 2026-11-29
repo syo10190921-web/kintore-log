@@ -1,5 +1,6 @@
 // アプリ共通：ルーティング・イベント・共通部品
 import { todayJST, esc, fmtNum, fmtDate } from './util.js';
+import { foodInfo } from './foods.js';
 import { analyzeGroups, fmtSets, kindOf, volumeLabel, setCount, hasOpenReview, isComparable, nutrition } from './stats.js';
 
 export const ctx = { store: null, today: () => todayJST(), ui: {} };
@@ -202,8 +203,29 @@ export function checklistHtml(date) {
     <div class="check ${checks[it.id] ? 'on' : ''}" role="checkbox" aria-checked="${!!checks[it.id]}" data-act="toggle-check" data-date="${date}" data-id="${it.id}">
       <span class="box">✓</span><span class="lbl">${esc(it.label)}</span>
       <span class="p">${it.protein ? `P ${fmtNum(it.protein)}g` : ''}</span>
+      <button class="info" data-act="food-info" data-id="${it.id}" aria-label="${esc(it.label)}の効能">ⓘ</button>
     </div>`).join('')}</div>`;
 }
+on('food-info', (el) => {
+  const it = ctx.store.settings.checklist.find(c => c.id === el.dataset.id);
+  if (!it) return;
+  const f = foodInfo(it.label);
+  const ov = document.createElement('div');
+  ov.className = 'sheet-bg';
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(it.label)}">
+    <div class="row"><h2 style="margin:0;font-size:18px">${esc(it.label)}</h2><span class="spacer"></span><button class="btn sm" data-close>閉じる</button></div>
+    ${f ? `<p>${esc(f.summary)}</p>
+      <h3>効能・効果</h3><ul>${f.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+      <h3>体づくりでのポイント</h3><p>${esc(f.body)}</p>
+      <h3>1日の目安</h3><p>${esc(f.amount)}</p>
+      <h3>注意点</h3><ul>${f.cautions.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`
+      : '<p class="muted">この項目の説明はまだありません。</p>'}
+    <div class="kv"><span class="muted small">この項目のたんぱく質 / カロリー</span><span>${it.protein != null ? `${fmtNum(it.protein)}g` : '不明'} / ${it.kcal != null ? `${it.kcal}kcal` : '不明'}</span></div>
+    <p class="tiny muted">一般的な栄養情報です。持病や服薬がある場合は医師・薬剤師に相談してください。数値は「設定 › 食事チェックリスト」で変えられます。</p>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); });
+});
 on('toggle-check', async (el) => {
   const d = ctx.store.ensureDay(el.dataset.date);
   d.checks = { ...(d.checks || {}), [el.dataset.id]: !d.checks?.[el.dataset.id] };

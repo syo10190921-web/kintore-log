@@ -183,11 +183,14 @@ route(/^\/settings$/, () => {
   </section>
   <section class="card"><h2>食事チェックリスト</h2>
     <p class="small muted">数字が分かる項目だけ入れてください。空欄は「不明」として扱い、その日は「記録済み分の合計」と表示します。</p>
-    ${s.checklist.map((it, i) => `<div class="inline-fields" style="grid-template-columns:2fr 1fr 1fr;margin-bottom:6px">
+    ${s.checklist.map((it, i) => `<div class="inline-fields" style="grid-template-columns:2fr 1fr 1fr 32px;margin-bottom:6px">
       <input type="text" value="${esc(it.label)}" data-change="cl" data-i="${i}" data-k="label" aria-label="項目名">
       <input type="number" inputmode="decimal" placeholder="P g" value="${it.protein ?? ''}" data-change="cl" data-i="${i}" data-k="protein" aria-label="たんぱく質g">
       <input type="number" inputmode="numeric" placeholder="kcal" value="${it.kcal ?? ''}" data-change="cl" data-i="${i}" data-k="kcal" aria-label="kcal">
+      <button class="del" style="border:0;background:transparent;color:var(--muted);font-size:18px" data-act="cl-del" data-i="${i}" aria-label="削除">×</button>
     </div>`).join('')}
+    <div class="row" style="margin-top:8px"><input type="text" id="cl-new" placeholder="追加する項目（例：卵2個）"><button class="btn" data-act="cl-add">追加</button></div>
+    <p class="tiny muted">項目を消しても、過去のチェック履歴は残ります。</p>
   </section>
   <section class="card"><h2>休憩時間（秒）</h2>
     <div class="inline-fields" style="grid-template-columns:repeat(3,1fr)">
@@ -228,6 +231,18 @@ on('cl', async (el) => {
   const k = el.dataset.k;
   it[k] = k === 'label' ? el.value : (el.value.trim() === '' ? null : Number(el.value));
   await ctx.store.saveSettings(); toast('保存しました');
+});
+on('cl-add', async () => {
+  const v = document.getElementById('cl-new').value.trim();
+  if (!v) return;
+  ctx.store.settings.checklist.push({ id: uid('ck'), label: v, protein: null, kcal: null });
+  await ctx.store.saveSettings(); toast(`「${v}」を追加しました`); ctx.ui.scrollTo = window.scrollY; render();
+});
+on('cl-del', async (el) => {
+  const cl = ctx.store.settings.checklist; const it = cl[Number(el.dataset.i)];
+  if (!it || !confirm(`「${it.label}」をチェックリストから消しますか？（過去の記録は残ります）`)) return;
+  cl.splice(Number(el.dataset.i), 1);
+  await ctx.store.saveSettings(); toast('消しました'); ctx.ui.scrollTo = window.scrollY; render();
 });
 on('rest', async (el) => {
   const s = ctx.store.settings;

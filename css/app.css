@@ -222,3 +222,11 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .menu-item .links a { padding: 4px 0; }
 .mini { border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; min-width: 34px; min-height: 32px; cursor: pointer; color: var(--text-2); }
 .mini[disabled] { opacity: .3; }
+
+.check .info { border: 0; background: transparent; color: var(--accent); font-size: 18px; min-width: 40px; min-height: 40px; margin: -8px -6px -8px 0; cursor: pointer; }
+.sheet-bg { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; }
+.sheet { background: var(--surface); width: 100%; max-width: 640px; margin: 0 auto; max-height: 85vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); border: 1px solid var(--line); }
+.sheet h3 { font-size: 14px; color: var(--text-2); margin: 14px 0 4px; }
+.sheet ul { margin: 0; padding-left: 1.2em; }
+.sheet li { margin: 2px 0; }
+.sheet p { margin: 4px 0; }

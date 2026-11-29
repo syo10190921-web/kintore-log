@@ -22,6 +22,13 @@ async function boot() {
   window.addEventListener('hashchange', () => render());
   await render();
   if (seeded) toast('過去ログを取り込みました（設定 › 取り込み結果）');
+  // 食事チェックリストにブルーベリーを追加（一度だけ。消した場合は戻さない）
+  if ((ctx.store.settings.checklistVersion || 1) < 2) {
+    const cl = ctx.store.settings.checklist;
+    if (!cl.some(c => c.id === 'blueberry' || /ブルーベリー/.test(c.label))) cl.push({ id: 'blueberry', label: 'ブルーベリー（50g）', protein: 0.3, kcal: 24 });
+    ctx.store.settings.checklistVersion = 2; await ctx.store.saveSettings();
+    if (!seeded) render();
+  }
   // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
   if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {
     const before = ctx.store.workouts.size;

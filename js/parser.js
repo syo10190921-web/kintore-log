@@ -14,6 +14,7 @@ export const DEFAULT_CHECKLIST = [
   { id: 'natto', label: '納豆', protein: null, kcal: null },
   { id: 'broccoli', label: 'ブロッコリー', protein: null, kcal: null },
   { id: 'protein2', label: 'プロテイン1杯', protein: 18, kcal: null },
+  { id: 'blueberry', label: 'ブルーベリー（50g）', protein: 0.3, kcal: 24 },
 ];
 
 export const MEAL_SLOTS = [
