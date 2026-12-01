@@ -185,3 +185,12 @@ test('体型写真の自動フィードバック（記録から）', async () =>
   assert.equal(f.items.length, 5);
   assert.match(f.headline, /体重 \+?-?[\d.]+kg・トレーニング \d+回・自己ベスト \d+回/);
 });
+
+test('たまご2個とプロテイン2杯 → 52g、貼り付けでたまご2つともチェック', async () => {
+  const { parseLog } = await import('../js/parser.js');
+  const s = new Store(memoryBackend());
+  const n = nutrition({ checks: { protein1: true, protein2: true, egg1: true, egg2: true }, meals: {} }, s.settings.checklist);
+  assert.equal(n.protein, 52); assert.equal(n.proteinPartial, false);
+  const r = parseLog('11/30\n【食事】\n* たまご1個\n* たまご1個', { today: '2026-12-01', checklist: s.settings.checklist }).records.filter(x => x.type === 'check');
+  assert.deepEqual(r.map(x => x.id), ['egg1', 'egg2']);
+});

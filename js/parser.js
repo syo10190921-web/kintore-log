@@ -15,6 +15,8 @@ export const DEFAULT_CHECKLIST = [
   { id: 'broccoli', label: 'ブロッコリー', protein: null, kcal: null },
   { id: 'protein2', label: 'プロテイン1杯', protein: 18, kcal: null },
   { id: 'blueberry', label: 'ブルーベリー（50g）', protein: 0.3, kcal: 24 },
+  { id: 'egg1', label: 'たまご1個', protein: 6.1, kcal: 71 },
+  { id: 'egg2', label: 'たまご1個', protein: 6.1, kcal: 71 },
 ];
 
 export const MEAL_SLOTS = [

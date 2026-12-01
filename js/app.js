@@ -29,6 +29,13 @@ async function boot() {
     ctx.store.settings.checklistVersion = 2; await ctx.store.saveSettings();
     if (!seeded) render();
   }
+  // たまご1個を2つ追加（一度だけ）
+  if ((ctx.store.settings.checklistVersion || 1) < 3) {
+    const cl = ctx.store.settings.checklist;
+    for (const id of ['egg1', 'egg2']) if (!cl.some(c => c.id === id)) cl.push({ id, label: 'たまご1個', protein: 6.1, kcal: 71 });
+    ctx.store.settings.checklistVersion = 3; await ctx.store.saveSettings();
+    if (!seeded) render();
+  }
   // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
   if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {
     const before = ctx.store.workouts.size;

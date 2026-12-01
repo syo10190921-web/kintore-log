@@ -10,9 +10,10 @@ const FOOD_SVG = {
   natto: `<rect x="26" y="34" width="68" height="48" rx="4" fill="#f2eee4" stroke="#d6cfbf"/>${Array.from({ length: 14 }, (_, i) => `<ellipse cx="${36 + (i % 7) * 8}" cy="${50 + Math.floor(i / 7) * 14 + (i % 2) * 3}" rx="5" ry="4" fill="#a8742f"/>`).join('')}<path d="M34 46 q20 -8 40 2 q10 6 12 -2" stroke="#e9dcc2" stroke-width="1.5" fill="none"/>`,
   broccoli: `<path d="M54 60 h12 l4 28 h-20z" fill="#7cb342"/>${[[44, 46, 14], [62, 38, 16], [78, 48, 13], [54, 56, 12], [70, 58, 12]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#2e7d32"/><circle cx="${x - 3}" cy="${y - 4}" r="${r / 3}" fill="#43a047"/>`).join('')}`,
   blueberry: [[44, 56], [66, 50], [56, 72], [80, 66], [36, 76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="12" fill="#3d4f9a"/><circle cx="${x - 4}" cy="${y - 4}" r="3" fill="#7d8fd0"/><path d="M${x - 3} ${y - 11} l3 3 l3 -3" stroke="#1f2a5c" stroke-width="1.5" fill="none"/>`).join(''),
+  egg: `<ellipse cx="46" cy="62" rx="20" ry="24" fill="#f6efe2"/><ellipse cx="80" cy="64" rx="22" ry="16" fill="#fafafa"/><circle cx="80" cy="64" r="9" fill="#f5b51b"/><circle cx="77" cy="61" r="2.5" fill="#fbd56a"/>`,
   plate: `<ellipse cx="60" cy="58" rx="40" ry="22" fill="#e9e9e4"/><ellipse cx="60" cy="56" rx="28" ry="14" fill="#f7f7f3"/>`,
 };
-const FOOD_KEY = [[/プロテイン|ホエイ/, 'protein'], [/クレアチン/, 'creatine'], [/ナッツ|アーモンド|くるみ/, 'nuts'], [/ヨーグルト/, 'yogurt'], [/味噌汁|みそ汁/, 'miso'], [/納豆/, 'natto'], [/ブロッコリー/, 'broccoli'], [/ブルーベリー/, 'blueberry']];
+const FOOD_KEY = [[/プロテイン|ホエイ/, 'protein'], [/クレアチン/, 'creatine'], [/ナッツ|アーモンド|くるみ/, 'nuts'], [/ヨーグルト/, 'yogurt'], [/味噌汁|みそ汁/, 'miso'], [/納豆/, 'natto'], [/ブロッコリー/, 'broccoli'], [/ブルーベリー/, 'blueberry'], [/たまご|卵|玉子/, 'egg']];
 export function foodSvg(label) {
   const k = (FOOD_KEY.find(([re]) => re.test(label || '')) || [null, 'plate'])[1];
   return `<svg viewBox="0 0 120 100" class="food-illust" role="img" aria-label="${k}のイラスト">${FOOD_SVG[k]}</svg>`;

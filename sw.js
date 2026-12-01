@@ -1,5 +1,5 @@
 // オフラインでも開けるようにアプリ本体をキャッシュ（ネット優先、失敗時はキャッシュ）
-const CACHE = 'kintore-log-v9';
+const CACHE = 'kintore-log-v10';
 const FILES = ['./', './index.html', './css/app.css', './manifest.webmanifest', './js/app.js', './js/core.js', './js/util.js', './js/parser.js', './js/stats.js', './js/store.js', './js/apply.js', './js/charts.js', './js/seed-log.js', './js/views-main.js', './js/views-record.js', './js/views-data.js', './js/ocr.js', './js/coach.js', './js/foods.js', './js/illust.js', './js/feedback.js', './js/ocr-clean.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
