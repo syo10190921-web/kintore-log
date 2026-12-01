@@ -244,3 +244,11 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .bodyphoto img { width: 96px; height: 128px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .compare img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
+
+.bodyphoto-item { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.bodyphoto-item:last-child { border-bottom: 0; }
+.fb { display: grid; gap: 6px; margin-top: 4px; }
+.fb-item { display: grid; grid-template-columns: 22px 1fr; gap: 4px; font-size: 13px; line-height: 1.55; }
+.fb-icon { font-size: 15px; }
+.fb-details > summary { color: var(--accent); font-size: 14px; padding: 2px 0; }
+.bodyphoto { align-items: start; }

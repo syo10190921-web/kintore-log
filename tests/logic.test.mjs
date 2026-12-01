@@ -175,3 +175,13 @@ test('コーチ：2〜3種目に絞る（多関節がメイン・動きがかぶ
   console.log('次の部位', r);
   assert.equal(r.part, '脚');
 });
+
+test('体型写真の自動フィードバック（記録から）', async () => {
+  const { bodyFeedback } = await import('../js/feedback.js');
+  const s = await fresh();
+  const { info } = analyzeGroups(s.workoutList());
+  const f = bodyFeedback({ date: '2026-11-29', prevDate: '2026-10-29', days: s.dayList(), workouts: s.workoutList(), info, settings: s.settings });
+  console.log(f.headline); for (const it of f.items) console.log(it.icon, it.head, it.text);
+  assert.equal(f.items.length, 5);
+  assert.match(f.headline, /体重 \+?-?[\d.]+kg・トレーニング \d+回・自己ベスト \d+回/);
+});

@@ -41,6 +41,8 @@ const BASE = process.env.BASE || 'http://localhost:8080/';
   const notes = await p.$$eval('textarea[data-change=bodyphoto-note]', els => els.map(e => e.value));
   assert.ok(notes.includes('お腹まわりは維持。肩と胸の上部を大きくしたい'));
   assert.ok(await p.$('section[aria-label="体型写真"] img[src^=blob]'));
+  assert.match(card, /🤖 自動フィードバック/); assert.match(card, /最初から最新までの振り返り/); assert.match(card, /トレーニング \d+回/);
+  console.log('✔ 自動フィードバック表示');
   if (outDir) { await p.$eval('section[aria-label="体型写真"]', e => e.scrollIntoView()); await p.screenshot({ path: outDir + '/bodyphotos.png' }); }
   console.log('✔ 体型写真の追加・日付変更・フィードバック保存（再読み込み後も残る）・比較');
   assert.deepEqual(errs, []);

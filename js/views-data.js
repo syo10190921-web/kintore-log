@@ -5,6 +5,7 @@ import { esc, fmtNum, fmtDate, dateNum, addDays, round } from './util.js';
 import { PARTS } from './parser.js';
 import { fmtSets, volume, volumeLabel, setCount, confirmedSets, weightPoints, movingAverage, periodCompare, nutrition, kindOf } from './stats.js';
 import { chart } from './charts.js';
+import { bodyFeedback } from './feedback.js';
 
 const C1 = 'var(--series-1)', C2 = 'var(--series-2)';
 
@@ -183,6 +184,14 @@ function weightNear(date) {
   const pts = weightPoints(ctx.store.dayList()).filter(p => p.date <= date && dateNum(p.date) >= dateNum(date) - 7);
   return pts.at(-1) || null;
 }
+function feedbackBody(date, prevDate) {
+  const f = bodyFeedback({ date, prevDate, days: ctx.store.dayList(), workouts: ctx.store.workoutList(), info: analysis().info, settings: ctx.store.settings });
+  return `<div class="fb"><div class="small"><b>${esc(f.headline)}</b><span class="tiny muted">（${fmtDate(f.period.from)}〜${fmtDate(f.period.to)}・${f.period.days}日間）</span></div>
+    ${f.items.map(it => `<div class="fb-item"><span class="fb-icon">${it.icon}</span><div><b>${esc(it.head)}</b>　${esc(it.text)}</div></div>`).join('')}</div>`;
+}
+function feedbackHtml(date, prevDate, open) {
+  return `<details class="fb-details" ${open ? 'open' : ''}><summary>🤖 自動フィードバック</summary>${feedbackBody(date, prevDate)}</details>`;
+}
 function bodyPhotoCard() {
   const list = [...ctx.store.photoMeta.values()].filter(p => p.slot === 'body').sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const wtxt = (d) => { const w = weightNear(d); return w ? `${fmtNum(w.w, 2)}kg${w.date !== d ? `（${fmtDate(w.date)}計測）` : ''}` : '体重の記録なし'; };
@@ -192,19 +201,26 @@ function bodyPhotoCard() {
     const w1 = weightNear(first.date), w2 = weightNear(latest.date);
     compare = `<h3>最初と最新を比べる</h3><div class="compare">
       ${[first, latest].map(p => `<div><img alt="体型写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}"><div class="small">${fmtDate(p.date, true)}</div><div class="tiny muted">${wtxt(p.date)}</div></div>`).join('')}
-    </div>${w1 && w2 ? `<p class="small">体重 ${fmtNum(w1.w, 2)} → ${fmtNum(w2.w, 2)}kg（${w2.w - w1.w >= 0 ? '+' : ''}${fmtNum(round(w2.w - w1.w, 2), 2)}kg）・${Math.round((Date.parse(latest.date) - Date.parse(first.date)) / 86400000)}日間</p>` : ''}`;
+    </div>${w1 && w2 ? `<p class="small">体重 ${fmtNum(w1.w, 2)} → ${fmtNum(w2.w, 2)}kg（${w2.w - w1.w >= 0 ? '+' : ''}${fmtNum(round(w2.w - w1.w, 2), 2)}kg）・${Math.round((Date.parse(latest.date) - Date.parse(first.date)) / 86400000)}日間</p>` : ''}${first.date < latest.date ? `<h3>🤖 最初から最新までの振り返り</h3>${feedbackBody(latest.date, first.date)}` : ''}`;
   }
   return `<section class="card" aria-label="体型写真"><h2>体型写真 <span class="right muted">${list.length}枚</span></h2>
     <label class="btn primary block filebtn">📷 体型写真を追加<input type="file" accept="image/*" multiple data-change="bodyphoto-add"></label>
     <p class="tiny muted">同じ場所・同じ時間帯・同じポーズ（正面・横・後ろ）で、2〜4週間に1回撮ると変化が分かりやすくなります。写真はこの端末の中だけに保存されます（バックアップには含まれます）。</p>
     ${compare}
-    ${list.length ? `<h3>記録</h3><div class="bodyphotos">${list.map(p => `<div class="bodyphoto">
-      <img alt="体型写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}">
-      <div>
-        <div class="row"><input type="date" value="${p.date}" data-change="bodyphoto-date" data-id="${esc(p.id)}" style="min-height:36px;padding:4px 8px" aria-label="撮影日"></div>
-        <div class="tiny muted" style="margin:2px 0 4px">体重：${wtxt(p.date)}</div>
-        <textarea placeholder="フィードバック（例：肩が丸くなってきた／お腹まわりは維持／次は背中の広がりを意識）" data-change="bodyphoto-note" data-id="${esc(p.id)}" style="min-height:84px;font-size:15px">${esc(p.note || '')}</textarea>
-      </div></div>`).join('')}</div>` : ''}
+    ${list.length ? `<h3>記録</h3><div class="bodyphotos">${list.map((p, i) => {
+      const prev = list.slice(i + 1).find(q => q.date < p.date);
+      return `<div class="bodyphoto-item">
+      <div class="bodyphoto">
+        <img alt="体型写真" data-photo="${esc(p.id)}" data-act="photo-view" data-id="${esc(p.id)}">
+        <div>
+          <input type="date" value="${p.date}" data-change="bodyphoto-date" data-id="${esc(p.id)}" style="min-height:36px;padding:4px 8px" aria-label="撮影日">
+          <div class="tiny muted" style="margin:4px 0">体重：${wtxt(p.date)}</div>
+        </div>
+      </div>
+      ${feedbackHtml(p.date, prev?.date, i === 0)}
+      <textarea placeholder="自分のメモ（例：肩が丸くなってきた／お腹まわりは維持）" data-change="bodyphoto-note" data-id="${esc(p.id)}" style="min-height:64px;font-size:15px;margin-top:6px">${esc(p.note || '')}</textarea>
+    </div>`; }).join('')}</div>` : ''}
+    <p class="tiny muted" style="margin-top:8px">🤖 自動フィードバックは、写真と写真の間（1枚目は撮影日までの28日間）の体重・トレーニング・食事の記録から書いています。写真の見た目そのものはアプリでは判定しません。記録が増えると内容も更新されます。</p>
   </section>`;
 }
 on('bodyphoto-add', async (el) => {
