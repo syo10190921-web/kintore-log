@@ -1,7 +1,7 @@
 // 起動
 import { ctx, render, installEvents, toast } from './core.js';
 import { Store, idbBackend } from './store.js';
-import { importSeed } from './apply.js';
+import { importSeed, convertDraxAll } from './apply.js';
 import { SEED_VERSION } from './seed-log.js';
 import { KNOWN_PARTS } from './parser.js';
 import { installChartHandlers } from './charts.js';
@@ -18,6 +18,7 @@ async function boot() {
   let seeded = false;
   if (!ctx.store.importReport && ctx.store.workouts.size === 0 && ctx.store.applied.size === 0) {
     await importSeed(ctx.store);
+    await convertDraxAll(ctx.store);
     seeded = true;
   }
   window.addEventListener('hashchange', () => render());
@@ -43,10 +44,17 @@ async function boot() {
     for (const c of ctx.store.settings.checklist) if (fc[c.id] && c.fat == null) { c.fat = fc[c.id][0]; c.carb = fc[c.id][1]; }
     ctx.store.settings.checklistVersion = 4; await ctx.store.saveSettings();
   }
+  // 「kg（?）」＝DRAXのlb表記 → kgに換算（一度だけ）
+  if (!ctx.store.settings.draxFixed) {
+    const n = await convertDraxAll(ctx.store);
+    ctx.store.settings.draxFixed = 1; await ctx.store.saveSettings();
+    if (n) { await render(); toast(`「kg（?）」の記録${n}件を、DRAXのlb表記としてkgに換算しました`); }
+  }
   // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
   if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {
     const before = ctx.store.workouts.size;
     const r = await importSeed(ctx.store);
+    await convertDraxAll(ctx.store);
     // 貼り付け・スクショで部位がずれて保存されたものを直す（例：胸の種目が「背中」になっていた）
     const fixed = ctx.store.workoutList().filter(e => e.source !== 'seed' && KNOWN_PARTS[e.exercise] && e.part !== KNOWN_PARTS[e.exercise]).map(e => ({ ...e, part: KNOWN_PARTS[e.exercise] }));
     if (fixed.length) await ctx.store.putWorkouts(fixed);

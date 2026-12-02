@@ -141,7 +141,8 @@ export async function commitPlan(store, plan) {
       case 'cardio': newCardio.push(cardioFromRecord(r, uid('cd'), 'paste')); getDay(it.date); count++; break;
       case 'workout': {
         if (it.conflict && it.mode === 'replace') removeIds.push(...it.existingIds);
-        newWorkouts.push(workoutFromRecord(r, uid('wo'), 'paste')); getDay(it.date); count++; break;
+        { const w = workoutFromRecord(r, uid('wo'), 'paste'); newWorkouts.push(convertDraxSets(w) || w); }
+        getDay(it.date); count++; break;
       }
       case 'setting': {
         if (r.key === 'restTimes') store.settings.restTimes = { ...store.settings.restTimes, ...r.value };
@@ -282,4 +283,21 @@ export function openReviews(store) {
   for (const c of store.cardioList()) if (c.review?.length) out.push({ type: 'cardio', id: c.id, date: c.date, title: '有酸素', raw: c.raw, reasons: c.review });
   for (const p of store.proposals) if (p.status === 'open') out.push({ type: 'proposal', id: p.id, date: p.date, title: p.type === 'weight' ? '体重' : '食事チェック', raw: p.raw, reasons: [p.reason] });
   return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// 「kg（?）」の記録は DRAX のマシンの lb 表記だった → lb を kg に換算し、「?」を外して比較対象にする。
+// 元の値は sets[].orig に残す。全セットが該当する記録はマシン名を「DRAX」にする（ほかのマシンの記録とは分けて比較）。
+export const LB_TO_KG = 0.45359237;
+export function convertDraxSets(e) {
+  if (!(e.sets || []).some(s => s.q) || e.unit !== 'kg') return null;
+  const all = e.sets.every(s => s.q);
+  const sets = e.sets.map(s => s.q ? { ...s, w: Math.round(s.w * LB_TO_KG * 10) / 10, q: false, orig: { w: s.w, unit: 'lb' } } : s);
+  const note = `重量はDRAXのlb表記（${[...new Set(e.sets.filter(s => s.q).map(s => s.w))].join('・')}lb）をkgに換算`;
+  return { ...e, sets, machine: all ? 'DRAX' : e.machine, memo: [e.memo, note].filter(Boolean).join(' / ') };
+}
+export async function convertDraxAll(store) {
+  const changed = [];
+  for (const e of store.workoutList()) { const n = convertDraxSets(e); if (n) changed.push(n); }
+  if (changed.length) await store.putWorkouts(changed);
+  return changed.length;
 }

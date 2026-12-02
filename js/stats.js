@@ -70,7 +70,7 @@ const SIDE_LABEL = { '': '', R: '右', L: '左' };
 export function fmtSet(s, unit) {
   const side = s.side === 'R' ? '右' : s.side === 'L' ? '左' : s.side === 'LR' ? '左右' : '';
   let body;
-  if (s.w != null) body = `${fmtNum(s.w, 2)}${unit || ''}${s.q ? '(?)' : ''} × ${s.reps}回`;
+  if (s.w != null) body = `${fmtNum(s.w, 2)}${unit || ''}${s.orig?.unit === 'lb' ? `(${fmtNum(s.orig.w, 1)}lb)` : ''}${s.q ? '(?)' : ''} × ${s.reps}回`;
   else if (s.sec != null) body = `${s.sec}秒`;
   else body = `${s.reps}回`;
   const n = (s.n || 1) > 1 ? ` × ${s.n}` : '';
@@ -315,6 +315,23 @@ export function progressTarget(g, beforeDate) {
   const topMinReps = Math.min(...cs.filter(s => s.w === W).map(s => s.reps));
   const u = last.unit;
   const fw = (w) => `${fmtNum(w, 2)}${u}`;
+  const lbMachine = cs.length && cs.every(s => s.orig?.unit === 'lb');
+  if (topMinReps >= R && !sided && lbMachine) {
+    // DRAXなど lb 表記のマシン：lb の刻みで次の重さを決めて kg に換算
+    const Wlb = Math.max(...cs.filter(s => s.w === W).map(s => s.orig.w));
+    const usedLb = [...new Set(g.comparable.flatMap(e => confirmedSets(e).filter(s => s.orig?.unit === 'lb').map(s => s.orig.w)))].sort((a, b) => a - b);
+    let nextLb = usedLb.find(w => w > Wlb);
+    let how = '過去に使った重さ';
+    if (nextLb == null) {
+      const diffs = usedLb.slice(1).map((w, i) => w - usedLb[i]).filter(d => d > 0).sort((a, b) => a - b);
+      const step = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 5;
+      nextLb = Math.round(Wlb + step);
+      how = `これまでの刻み（約${step}lb）。マシンに無い重さなら一番近い重さで`;
+    }
+    const nextKg = Math.round(nextLb * 0.45359237 * 10) / 10;
+    const sets = compact([...cs, { w: nextKg, reps: R, n: 1, side: null, q: false, orig: { w: nextLb, unit: 'lb' } }]);
+    return { ...base, sets, reason: `前回 ${fw(W)}(${Wlb}lb) が全セット${R}回できたので、${fmtNum(nextKg, 1)}kg(${nextLb}lb) × ${R}回を1セット追加（${how}）` };
+  }
   if (topMinReps >= R && !sided) {
     const used = [...new Set(g.comparable.flatMap(e => confirmedSets(e).map(s => s.w)))].sort((a, b) => a - b);
     let next = used.find(w => w > W);

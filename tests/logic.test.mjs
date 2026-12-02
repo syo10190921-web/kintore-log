@@ -194,3 +194,24 @@ test('たまご2個とプロテイン2杯 → 52g、貼り付けでたまご2つ
   const r = parseLog('11/30\n【食事】\n* たまご1個\n* たまご1個', { today: '2026-12-01', checklist: s.settings.checklist }).records.filter(x => x.type === 'check');
   assert.deepEqual(r.map(x => x.id), ['egg1', 'egg2']);
 });
+
+test('kg（?）＝DRAXのlb表記 → kgに換算して比較対象に', async () => {
+  const { convertDraxAll } = await import('../js/apply.js');
+  const s = await fresh();
+  const before = s.workoutList().filter(e => e.sets?.some(x => x.q)).length;
+  const n = await convertDraxAll(s);
+  assert.equal(n, before); assert.equal(n, 15);
+  assert.equal(s.workoutList().filter(e => e.sets?.some(x => x.q)).length, 0);
+  const lat = s.workoutList().find(e => e.exercise === 'ラットプルダウン' && e.date === '2026-11-28');
+  assert.equal(lat.machine, 'DRAX'); assert.equal(lat.unit, 'kg');
+  assert.deepEqual(lat.sets.map(x => [x.w, x.orig.w]), [[14.5, 32], [18.1, 40], [21.3, 47]]);
+  assert.equal(isComparable(lat), true);
+  const { info } = analyzeGroups(s.workoutList());
+  assert.equal(info.get(lat.id).prev.date, '2026-11-05');
+  assert.equal(await convertDraxAll(s), 0); // 2回目は何もしない
+  // 貼り付けの「kg（?）」も換算
+  const plan = buildPlan(s, '12/2\n●ラットプルダウン\n40kg（?） × 10回 × 3', { today: '2026-12-02' });
+  await commitPlan(s, plan);
+  const nw = s.workoutList().find(e => e.exercise === 'ラットプルダウン' && e.date === '2026-12-02');
+  assert.deepEqual([nw.machine, nw.sets[0].w, nw.sets[0].q], ['DRAX', 18.1, false]);
+});
