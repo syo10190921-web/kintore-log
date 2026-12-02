@@ -225,7 +225,7 @@ export function periodCompare(points, today, days = 7, minCount = 2) {
  * 数字が分かっている項目だけを合計。不明があれば partial=true（「記録済み分の合計」）。
  */
 export function nutrition(day, checklist) {
-  const res = { protein: 0, kcal: 0, proteinKnown: 0, kcalKnown: 0, proteinPartial: false, kcalPartial: false, items: [], dup: [], any: false };
+  const res = { protein: 0, kcal: 0, fat: 0, carb: 0, proteinKnown: 0, kcalKnown: 0, fatKnown: 0, carbKnown: 0, proteinPartial: false, kcalPartial: false, fatPartial: false, carbPartial: false, items: [], dup: [], any: false };
   if (!day) return res;
   const checks = day.checks || {};
   let proteinChecked = false;
@@ -233,22 +233,27 @@ export function nutrition(day, checklist) {
     if (!checks[it.id]) continue;
     res.any = true;
     if (/プロテイン/.test(it.label)) proteinChecked = true;
-    res.items.push({ src: 'check', label: it.label, protein: it.protein, kcal: it.kcal });
+    res.items.push({ src: 'check', label: it.label, protein: it.protein, kcal: it.kcal, fat: it.fat ?? null, carb: it.carb ?? null });
   }
   for (const [slot, m] of Object.entries(day.meals || {})) {
     if (!m) continue;
-    const has = (m.text && m.text.trim()) || m.protein != null || m.kcal != null;
+    const has = (m.text && m.text.trim()) || m.protein != null || m.kcal != null || m.items?.length;
     if (!has) continue;
     res.any = true;
     if (m.exclude) { res.items.push({ src: 'meal', slot, label: m.text || '', protein: m.protein, kcal: m.kcal, excluded: true }); continue; }
-    res.items.push({ src: 'meal', slot, label: m.text || '', protein: m.protein, kcal: m.kcal });
+    res.items.push({ src: 'meal', slot, label: m.text || '', protein: m.protein, kcal: m.kcal, fat: m.fat ?? null, carb: m.carb ?? null });
+    if (m.partial) { res.fatPartial = true; res.carbPartial = true; res.kcalPartial = true; }
     if (proteinChecked && !m.dupOk && /プロテイン|ホエイ|whey/i.test(m.text || '')) res.dup.push({ slot, text: m.text });
   }
   for (const it of res.items) {
     if (it.excluded) continue;
     if (it.protein == null) res.proteinPartial = true; else { res.protein += it.protein; res.proteinKnown++; }
     if (it.kcal == null) res.kcalPartial = true; else { res.kcal += it.kcal; res.kcalKnown++; }
+    if (it.fat == null) res.fatPartial = true; else { res.fat += it.fat; res.fatKnown++; }
+    if (it.carb == null) res.carbPartial = true; else { res.carb += it.carb; res.carbKnown++; }
   }
+  res.fat = round(res.fat, 1);
+  res.carb = round(res.carb, 1);
   res.protein = round(res.protein, 1);
   res.kcal = round(res.kcal, 0);
   return res;

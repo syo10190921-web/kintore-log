@@ -252,3 +252,12 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .fb-icon { font-size: 15px; }
 .fb-details > summary { color: var(--accent); font-size: 14px; padding: 2px 0; }
 .bodyphoto { align-items: start; }
+
+.food-items { display: grid; gap: 4px; margin-top: 6px; }
+.food-item { display: grid; grid-template-columns: 1fr 32px; align-items: center; background: var(--surface-2); border-radius: 10px; padding: 6px 8px; }
+.food-item .del { border: 0; background: transparent; color: var(--muted); font-size: 18px; min-height: 36px; cursor: pointer; }
+.food-sheet { max-height: 92vh; }
+.food-photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; margin-top: 6px; }
+.food-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tag-official { color: var(--good); font-weight: 700; }
+.tag-est { color: var(--warn); font-weight: 700; }

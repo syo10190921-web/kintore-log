@@ -5,6 +5,7 @@ import { MEAL_SLOTS, KNOWN_PARTS, PARTS } from './parser.js';
 import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel, volumeLabel, setCount, groupKey, targetFor } from './stats.js';
 import { buildPlan, commitPlan, undoCommit } from './apply.js';
 import { cleanOcrText } from './ocr-clean.js';
+import { mealItemsHtml } from './views-food.js';
 import { cardioText } from './views-main.js';
 
 const numOrNull = (v) => { const s = String(v ?? '').trim().replace(/,/g, ''); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
@@ -114,9 +115,12 @@ route(/^\/day\/(\d{4}-\d{2}-\d{2})$/, (m) => {
       <div class="grid2">
         <input type="number" inputmode="decimal" placeholder="たんぱく質 g" value="${meal(s.id).protein ?? ''}" data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="protein" aria-label="${s.label}のたんぱく質">
         <input type="number" inputmode="numeric" placeholder="kcal" value="${meal(s.id).kcal ?? ''}" data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="kcal" aria-label="${s.label}のカロリー">
+        <input type="number" inputmode="decimal" placeholder="脂質 g" value="${meal(s.id).fat ?? ''}" data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="fat" aria-label="${s.label}の脂質">
+        <input type="number" inputmode="decimal" placeholder="炭水化物 g" value="${meal(s.id).carb ?? ''}" data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="carb" aria-label="${s.label}の炭水化物">
       </div>
+      ${mealItemsHtml(date, s.id)}
       ${meal(s.id).text || meal(s.id).protein != null ? `<label class="row tiny muted" style="margin-top:4px"><input type="checkbox" ${meal(s.id).exclude ? 'checked' : ''} data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="exclude"> 集計から除外（チェックリストと重複する場合など）</label>` : ''}
-      ${s.id === 'lunch' || s.id === 'dinner' ? photosHtml(date, s.id) : ''}`).join('')}
+      ${photosHtml(date, s.id)}`).join('')}
     <div class="hr"></div>
     ${proteinSummary(day)}
   </section>

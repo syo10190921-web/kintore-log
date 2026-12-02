@@ -182,6 +182,7 @@ export function proteinSummary(day, { withTarget = true } = {}) {
     <div><div class="tiny muted">${pLabel}</div><div class="stat" style="font-size:26px" data-testid="protein">${fmtNum(n.protein)}<span class="u">g</span></div>${withTarget ? diff(n.protein, s.proteinTarget, 'g') : ''}${n.proteinPartial ? '<div class="tiny muted">数字が不明な項目あり</div>' : ''}</div>
     <div><div class="tiny muted">${kLabel}</div><div class="stat" style="font-size:26px">${n.kcalKnown ? fmtNum(n.kcal, 0) : '—'}<span class="u">kcal</span></div>${withTarget && n.kcalKnown ? diff(n.kcal, s.kcalTarget, 'kcal') : ''}${n.kcalPartial ? '<div class="tiny muted">数字が不明な項目あり</div>' : ''}</div>
   </div>
+  <div class="small" style="margin-top:6px" data-testid="pfc">PFC：P ${fmtNum(n.protein)}g・F ${n.fatKnown ? fmtNum(n.fat) + 'g' : '—'}・C ${n.carbKnown ? fmtNum(n.carb) + 'g' : '—'}${n.fatPartial || n.carbPartial ? '<span class="tiny muted">（脂質・炭水化物は数字が分かる分だけ）</span>' : ''}</div>
   ${n.dup.map(d => `<div class="notice warn" style="margin-top:8px">⚠ チェックリストのプロテインと、食事欄「${esc(d.text)}」が重複しているかもしれません。
     <div class="row wrap" style="margin-top:6px"><button class="btn sm" data-act="dup-exclude" data-date="${day.date}" data-slot="${d.slot}">食事欄を集計から除外</button><button class="btn sm" data-act="dup-ok" data-date="${day.date}" data-slot="${d.slot}">別物なので両方集計</button></div></div>`).join('')}`;
 }

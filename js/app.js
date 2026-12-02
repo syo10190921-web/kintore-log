@@ -8,6 +8,7 @@ import { installChartHandlers } from './charts.js';
 import './views-main.js';
 import './views-record.js';
 import './views-data.js';
+import './views-food.js';
 
 async function boot() {
   installEvents();
@@ -35,6 +36,12 @@ async function boot() {
     for (const id of ['egg1', 'egg2']) if (!cl.some(c => c.id === id)) cl.push({ id, label: 'たまご1個', protein: 6.1, kcal: 71 });
     ctx.store.settings.checklistVersion = 3; await ctx.store.saveSettings();
     if (!seeded) render();
+  }
+  // たまご・ブルーベリーに脂質・炭水化物を追加（PFC集計用）
+  if ((ctx.store.settings.checklistVersion || 1) < 4) {
+    const fc = { egg1: [5.1, 0.2], egg2: [5.1, 0.2], blueberry: [0.1, 6.4] };
+    for (const c of ctx.store.settings.checklist) if (fc[c.id] && c.fat == null) { c.fat = fc[c.id][0]; c.carb = fc[c.id][1]; }
+    ctx.store.settings.checklistVersion = 4; await ctx.store.saveSettings();
   }
   // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
   if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {

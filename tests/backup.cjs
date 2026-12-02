@@ -8,7 +8,7 @@ const BASE = process.env.BASE || 'http://localhost:8080/';
   const opts = { ...devices['iPhone 13'], deviceScaleFactor: 1, timezoneId: 'Asia/Tokyo', acceptDownloads: true };
   const c1 = await b.newContext(opts); const p = await c1.newPage();
   await p.goto(BASE + '#/day/2026-11-22'); await p.waitForSelector('[data-slot=lunch][data-change=photo-add]');
-  await p.setInputFiles('input[data-slot=lunch][type=file]', path.join(__dirname, '..', 'icons', 'icon-512.png'));
+  await p.setInputFiles('input[data-change=photo-add][data-slot=lunch]', path.join(__dirname, '..', 'icons', 'icon-512.png'));
   await p.waitForSelector('img.thumb[src^=blob]');
   await p.click('img.thumb');
   await p.fill('#ov-v', '32');

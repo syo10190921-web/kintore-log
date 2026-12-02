@@ -6,6 +6,7 @@ import { PARTS } from './parser.js';
 import { fmtSets, volume, volumeLabel, setCount, confirmedSets, weightPoints, movingAverage, periodCompare, nutrition, kindOf } from './stats.js';
 import { chart } from './charts.js';
 import { bodyFeedback } from './feedback.js';
+import { slotByTime } from './views-food.js';
 
 const C1 = 'var(--series-1)', C2 = 'var(--series-2)';
 
@@ -164,7 +165,11 @@ route(/^\/body$/, (m, q) => {
       <label class="field"><span>カロリー目標（kcal）</span><input type="number" inputmode="numeric" placeholder="未設定" value="${st.settings.kcalTarget ?? ''}" data-change="body-target" data-key="kcalTarget"></label>
     </div>
     ${proteinSummary(st.day(today) || { date: today })}
-    <button class="btn block" style="margin-top:10px" data-act="go" data-to="#/day/${today}">今日の食事を入力</button>
+    <div class="grid2" style="margin-top:10px">
+      <label class="btn filebtn">📷 写真からPFC<input type="file" accept="image/*" data-change="food-photo"></label>
+      <button class="btn" data-act="food-pick" data-date="${today}" data-slot="${slotByTime()}">🔍 メニューから</button>
+    </div>
+    <button class="btn block" style="margin-top:8px" data-act="go" data-to="#/day/${today}">今日の食事を入力</button>
     <h3>直近14日</h3>
     <table class="tbl"><tr><th>日付</th><th class="num">チェック</th><th class="num">たんぱく質</th><th class="num">kcal</th></tr>
     ${days14.map(d => { const day = st.day(d); const n = nutrition(day, st.settings.checklist); const c = Object.values(day?.checks || {}).filter(Boolean).length;

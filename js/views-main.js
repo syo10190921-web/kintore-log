@@ -70,6 +70,7 @@ route(/^\/$/, () => {
 
   <section class="card" aria-label="今日の食事チェック">
     <h2>今日の食事チェック <span class="right muted">タップで保存</span></h2>
+    <label class="btn block filebtn" style="margin-bottom:8px">📷 食事の写真からPFCを記録<input type="file" accept="image/*" data-change="food-photo"></label>
     ${checklistHtml(today)}
     <div class="hr"></div>
     ${proteinSummary(day || { date: today })}
