@@ -61,6 +61,7 @@ export function mealItemsHtml(date, slot) {
 }
 on('food-remove', async (el) => { await removeFoodFromMeal(el.dataset.date, el.dataset.slot, el.dataset.id); toast('削除しました'); ctx.ui.scrollTo = window.scrollY; render(); });
 on('food-pick', (el) => openFoodPicker({ date: el.dataset.date, slot: el.dataset.slot }));
+on('ptable', (el) => import('./protein-table.js').then(m => m.openProteinTable({ date: el.dataset.date || ctx.today(), slot: el.dataset.slot || slotByTime() })));
 on('food-photo', async (el) => {
   const f = el.files?.[0]; el.value = '';
   if (f) await photoFlow(f, el.dataset.date || ctx.today(), el.dataset.slot || slotByTime());
@@ -90,6 +91,7 @@ export function openFoodPicker({ date, slot, photo = null }) {
     ${url ? `<img src="${url}" alt="食事の写真" class="food-photo"><div class="ocr small muted">写真の文字を読み取り中…（メニュー表や栄養成分表示が写っていれば候補に出します）</div>` : ''}
     <div class="sugg"></div>
     <input type="search" placeholder="お店やメニュー名で検索（例：すき家 牛丼、しょうが焼）" data-f="q" style="margin-top:8px">
+    <button class="btn sm" style="margin-top:6px" data-ptable>🥚 たんぱく質早見表から選ぶ（鶏むね・卵・納豆など）</button>
     <div class="chips" style="margin:8px 0">${CHIPS.map(c => `<button class="chip ${c === '' ? 'on' : ''}" data-chain="${esc(c)}">${c || 'すべて'}</button>`).join('')}</div>
     <div class="row small" style="gap:6px;margin-bottom:6px"><span class="muted">量</span>${[0.5, 1, 1.5, 2].map(q => `<button class="chip ${q === 1 ? 'on' : ''}" data-qty="${q}">×${q}</button>`).join('')}</div>
     <div class="results"></div>
@@ -124,6 +126,7 @@ export function openFoodPicker({ date, slot, photo = null }) {
     if (t === ov || t.closest('[data-close]')) { ov.remove(); if (url) URL.revokeObjectURL(url); render(); return; }
     const chip = t.closest('[data-chain]');
     if (chip) { st.chain = chip.dataset.chain; ov.querySelectorAll('[data-chain]').forEach(c => c.classList.toggle('on', c === chip)); draw(); return; }
+    if (t.closest('[data-ptable]')) { import('./protein-table.js').then(m => m.openProteinTable({ date: st.date, slot: st.slot })); return; }
     const q = t.closest('[data-qty]');
     if (q) { st.qty = Number(q.dataset.qty); ov.querySelectorAll('[data-qty]').forEach(c => c.classList.toggle('on', c === q)); return; }
     const a = t.closest('[data-add]');

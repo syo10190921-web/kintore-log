@@ -270,3 +270,8 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .guide-body li { margin: 4px 0; }
 .muscle-item { padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .muscle-item:last-child { border-bottom: 0; }
+
+.ptbl td { vertical-align: top; }
+.ptbl .pbig { font-size: 16px; color: var(--good); }
+.ptbl .btn { white-space: nowrap; padding: 0 8px; }
+.ptbl td:first-child { min-width: 7em; }

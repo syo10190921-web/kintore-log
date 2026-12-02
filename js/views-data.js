@@ -169,6 +169,7 @@ route(/^\/body$/, (m, q) => {
       <label class="btn filebtn">📷 写真からPFC<input type="file" accept="image/*" data-change="food-photo"></label>
       <button class="btn" data-act="food-pick" data-date="${today}" data-slot="${slotByTime()}">🔍 メニューから</button>
     </div>
+    <button class="btn block" style="margin-top:8px" data-act="ptable" data-date="${today}">🥚 たんぱく質早見表</button>
     <button class="btn block" style="margin-top:8px" data-act="go" data-to="#/day/${today}">今日の食事を入力</button>
     <h3>直近14日</h3>
     <table class="tbl"><tr><th>日付</th><th class="num">チェック</th><th class="num">たんぱく質</th><th class="num">kcal</th></tr>

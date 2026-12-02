@@ -109,7 +109,7 @@ route(/^\/day\/(\d{4}-\d{2}-\d{2})$/, (m) => {
 
   <section class="card"><h2>食事チェック</h2>${checklistHtml(date)}</section>
 
-  <section class="card"><h2>食事（任意）</h2>
+  <section class="card"><h2>食事（任意） <span class="right"><button class="btn sm" data-act="ptable" data-date="${date}">🥚 早見表</button></span></h2>
     ${MEAL_SLOTS.map(s => `<h3>${s.label}${s.id === 'snack' ? '' : '食'}</h3>
       <input type="text" placeholder="内容" value="${esc(meal(s.id).text || '')}" data-change="meal-field" data-date="${date}" data-slot="${s.id}" data-k="text" style="margin-bottom:6px">
       <div class="grid2">

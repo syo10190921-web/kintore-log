@@ -1,0 +1,31 @@
+// たんぱく質早見表（サーバー起動後に node tests/ptable.cjs [スクショ保存先]）
+const { chromium, devices } = require('playwright');
+const assert = require('assert');
+const BASE = process.env.BASE || 'http://localhost:8080/';
+(async () => {
+  const b = await chromium.launch();
+  const c = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1, timezoneId: 'Asia/Tokyo' });
+  const p = await c.newPage();
+  await p.clock.setFixedTime(new Date('2026-12-02T19:30:00+09:00'));
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE); await p.waitForSelector('[data-act=ptable]');
+  await p.click('section[aria-label="今日の食事チェック"] [data-act=ptable]');
+  await p.waitForSelector('.sheet .ptbl');
+  const t = await p.textContent('.sheet .ptbl');
+  for (const k of ['鶏むね肉（皮つき）', '21.3g', '卵', '納豆', '牛100％ハンバーグ', 'アーモンド']) assert.ok(t.includes(k), k);
+  if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+  await p.click('.sheet [data-cat=ナッツ]');
+  assert.equal(await p.$$eval('.sheet .ptbl tr', r => r.length - 1), 5);
+  await p.click('.sheet [data-cat=すべて]');
+  await p.fill('.sheet [data-q]', '納豆');
+  assert.match(await p.textContent('.sheet .ptbl'), /16\.5g[\s\S]*7\.4g[\s\S]*1パック/);
+  await p.click('.sheet .ptbl [data-add]'); await p.waitForTimeout(300);
+  await p.click('.sheet [data-close]');
+  console.log('✔ 早見表（100gあたり・1食の目安）・分類・検索・食事に追加');
+  await p.evaluate(() => { location.hash = '#/day/2026-12-02'; }); await p.waitForTimeout(400);
+  assert.match(await p.textContent('main'), /納豆（1パック・45g）/);
+  assert.match(await p.textContent('[data-testid=pfc]'), /P 7\.4g/);
+  console.log('✔ 夕食に「納豆 1パック」P 7.4g が記録された');
+  assert.deepEqual(errs, []);
+  await b.close(); console.log('ALL OK');
+})().catch(e => { console.error(e); process.exit(1); });
