@@ -3,7 +3,8 @@ import { todayJST, esc, fmtNum, fmtDate } from './util.js';
 import { foodInfo } from './foods.js';
 import { foodSvg, bodySvg, musclesFor, MUSCLE_NAME } from './illust.js';
 import { COACH } from './coach.js';
-import { analyzeGroups, fmtSets, kindOf, volumeLabel, setCount, hasOpenReview, isComparable, nutrition } from './stats.js';
+import { EX_GUIDE, MUSCLE_INFO } from './exguide.js';
+import { analyzeGroups, fmtSets, kindOf, volumeLabel, setCount, hasOpenReview, isComparable, nutrition, targetFor } from './stats.js';
 
 export const ctx = { store: null, today: () => todayJST(), ui: {} };
 const routes = [];
@@ -251,12 +252,53 @@ export function muscleCard(exercise, part) {
     <div class="legend-row"><span><i style="background:var(--mus-primary)"></i>主に鍛える：${list(m.primary)}</span>${m.secondary.length ? `<span><i style="background:var(--mus-secondary)"></i>補助的に使う：${list(m.secondary)}</span>` : ''}</div>
     ${COACH[exercise]?.role ? `<p class="small">💪 ${esc(COACH[exercise].role)}</p>` : ''}`;
 }
+
+// 種目の詳しい説明（やり方・コツ・間違い・呼吸・目安・安全・筋肉の解説・自分の記録）
+export function exerciseGuideHtml(exercise, part) {
+  const g = EX_GUIDE[exercise];
+  const m = musclesFor(exercise, part);
+  const li = (arr) => `<ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const ol = (arr) => `<ol>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+  const sec = (title, body, open = false) => body ? `<details class="guide-sec" ${open ? 'open' : ''}><summary>${title}</summary><div class="guide-body">${body}</div></details>` : '';
+  // 自分の記録
+  const { groups } = analysis();
+  const gs = [...groups.values()].filter(x => x.exercise === exercise && x.comparable.length).sort((a, b) => b.comparable.at(-1).date.localeCompare(a.comparable.at(-1).date));
+  let mine = '';
+  if (gs.length) {
+    const gg = gs[0], last = gg.comparable.at(-1);
+    const t = targetFor(gg, ctx.store.settings.targets || {}, ctx.today());
+    mine = `<div class="kv"><span class="muted small">前回 ${fmtDate(last.date, true)}</span><span style="text-align:right">${esc(fmtSets(last))}</span></div>
+      ${t ? `<div class="kv"><span class="muted small">次の目標</span><span style="text-align:right"><b>${esc(fmtSets({ sets: t.sets, unit: t.unit }))}</b><br><span class="tiny muted">${esc(t.reason)}</span></span></div>` : ''}
+      ${gg.best ? `<div class="kv"><span class="muted small">自己ベスト</span><span>${fmtNum(gg.best.value, 2)}${gg.kind === 'weight' ? gg.unit + ` × ${gg.best.reps}回` : gg.kind === 'sec' ? '秒' : '回'}（${fmtDate(gg.best.date)}）</span></div>` : ''}
+      <div class="tiny muted">記録 ${gg.entries.length}回</div>`;
+  }
+  const muscles = [...m.primary.map(id => [id, '主に鍛える']), ...m.secondary.map(id => [id, '補助'])].map(([id, kind]) => {
+    const mi = MUSCLE_INFO[id];
+    return `<div class="muscle-item"><div><b>${esc(MUSCLE_NAME[id])}</b> <span class="badge ${kind === '主に鍛える' ? 'bad' : 'warn'}">${kind}</span></div>${mi ? `<div class="small">働き：${esc(mi.role)}</div><div class="small">見た目：${esc(mi.look)}</div>` : ''}</div>`;
+  }).join('');
+  if (!g) {
+    return `${sec('鍛える筋肉', muscles, true)}${mine ? sec('あなたの記録', mine, true) : ''}<p class="small muted">この種目の詳しい解説はまだありません。</p>`;
+  }
+  return `<p class="guide-overview">${esc(g.overview)}</p>
+    ${mine ? sec('📒 あなたの記録', mine, true) : ''}
+    ${sec('🪑 準備（マシンの合わせ方・構え）', ol(g.setup), true)}
+    ${sec('▶️ やり方', ol(g.steps), true)}
+    ${sec('🎯 効かせるコツ', li(g.tips))}
+    ${sec('⚠️ よくある間違い', li(g.mistakes))}
+    ${sec('🌬️ 呼吸', `<p>${esc(g.breath)}</p>`)}
+    ${sec('🔢 回数・セットの目安', `<p>${esc(g.reps)}</p><p class="tiny muted">筋肉を大きくする基本：最後の1〜2回が「あと1回できるかどうか」になる重さで。前回より重量か回数を少しずつ増やす（アプリの「次の目標」）。</p>`)}
+    ${sec('🛡️ 腰・関節を守るポイント', li(g.safety))}
+    ${sec('💪 鍛える筋肉の解説', muscles)}
+    ${g.alt?.length ? sec('🔁 器具が空いていないときの代わり', li(g.alt)) : ''}
+    <p class="tiny muted">一般的なトレーニングの解説です。痛みやしびれが出たら中止し、続く場合は医療機関に相談してください。</p>`;
+}
 on('ex-muscles', (el) => {
   const ov = document.createElement('div');
   ov.className = 'sheet-bg';
   ov.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(el.dataset.ex)}で鍛える部位">
     <div class="row"><h2 style="margin:0;font-size:18px">${esc(el.dataset.ex)}</h2><span class="spacer"></span><button class="btn sm" data-close>閉じる</button></div>
     ${muscleCard(el.dataset.ex, el.dataset.part)}
+    ${exerciseGuideHtml(el.dataset.ex, el.dataset.part)}
     <a class="btn block" style="margin-top:10px" href="#/ex/${encodeURIComponent(el.dataset.ex)}" data-close>記録と推移を見る</a>
   </div>`;
   document.body.appendChild(ov);

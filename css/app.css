@@ -261,3 +261,12 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .food-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .tag-official { color: var(--good); font-weight: 700; }
 .tag-est { color: var(--warn); font-weight: 700; }
+
+.guide-overview { font-size: 15px; line-height: 1.7; margin: 8px 0; }
+.guide-sec { border-top: 1px solid var(--line); }
+.guide-sec > summary { padding: 10px 0; font-weight: 700; font-size: 15px; color: var(--text); list-style-position: inside; cursor: pointer; }
+.guide-body { padding: 0 0 10px; font-size: 14px; line-height: 1.7; }
+.guide-body ol, .guide-body ul { margin: 0; padding-left: 1.4em; }
+.guide-body li { margin: 4px 0; }
+.muscle-item { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.muscle-item:last-child { border-bottom: 0; }

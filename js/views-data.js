@@ -1,5 +1,5 @@
 // 種目別・体重と食事
-import { ctx, route, on, render, toast, entryHtml, proteinSummary, analysis, bump, cmpDetail, muscleCard } from './core.js';
+import { ctx, route, on, render, toast, entryHtml, proteinSummary, analysis, bump, cmpDetail, muscleCard, exerciseGuideHtml } from './core.js';
 import { hydratePhotos, resizeImage } from './views-record.js';
 import { esc, fmtNum, fmtDate, dateNum, addDays, round } from './util.js';
 import { PARTS } from './parser.js';
@@ -54,7 +54,7 @@ route(/^\/ex\/(.+)$/, (m, q) => {
 
   ${latest && latest !== cur ? `<div class="notice warn small">最新の記録（${fmtDate(latest.date)}）は${latest.status !== 'done' ? '休養・中止' : latest.review?.length ? '要確認' : '「?」付き重量のみ'}のため比較対象外です。比較は確定した記録どうしで行います。</div>` : ''}
 
-  <section class="card"><h2>鍛える部位</h2>${muscleCard(ex, g.part)}</section>
+  <section class="card"><h2>鍛える部位とやり方</h2>${muscleCard(ex, g.part)}${exerciseGuideHtml(ex, g.part)}</section>
   <section class="card"><h2>前回と今回</h2>
     ${cur ? `
       ${curInf?.prev ? `<div class="kv"><span class="muted small">前回 ${fmtDate(curInf.prev.date, true)}</span><span style="text-align:right">${esc(fmtSets(curInf.prev))}<br><span class="tiny muted">${setCount(curInf.prev)}セット・${volumeLabel(curInf.prev)}</span></span></div>` : ''}

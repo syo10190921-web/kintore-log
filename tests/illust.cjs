@@ -16,7 +16,11 @@ const BASE = process.env.BASE || 'http://localhost:8080/';
   await p.waitForSelector('.sheet .body-illust');
   assert.match(await p.textContent('.sheet'), /主に鍛える：広背筋/);
   assert.equal(await p.$eval('.sheet [data-m=lats]', e => e.getAttribute('fill')), 'var(--mus-primary)');
-  if (outDir) await p.screenshot({ path: outDir + '/sheet-muscle.png' });
+  const sheet = await p.textContent('.sheet');
+  for (const k of ['準備', 'やり方', '効かせるコツ', 'よくある間違い', '呼吸', '回数・セットの目安', '腰・関節を守るポイント', '鍛える筋肉の解説', 'あなたの記録']) assert.ok(sheet.includes(k), k);
+  assert.match(sheet, /肘を脇腹に向かって下ろす/);
+  console.log('✔ 種目名タップで詳しい説明（準備・やり方・コツ・間違い・呼吸・目安・安全・筋肉・自分の記録）');
+  if (outDir) { await p.screenshot({ path: outDir + '/sheet-muscle.png' }); await p.$eval('.sheet', e => { e.scrollTop = 700; }); await p.screenshot({ path: outDir + '/sheet-guide.png' }); }
   await p.click('.sheet [data-close]');
   console.log('✔ 種目名タップで鍛える部位のイラスト');
   // 食品のイラスト
