@@ -11,6 +11,7 @@ export function cardioText(c) {
   const p = [KIND_LABEL[c.kind] || '有酸素'];
   if (c.incline != null) p.push(`傾斜${fmtNum(c.incline)}`);
   if (c.speed != null) p.push(`速度${fmtNum(c.speed)}`);
+  else if (c.speedRange) p.push(`速度${fmtNum(c.speedRange[0])}〜${fmtNum(c.speedRange[1])}`);
   if (c.sec != null) p.push(fmtSec(c.sec));
   return p.join(' ');
 }

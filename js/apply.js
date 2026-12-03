@@ -1,5 +1,5 @@
 // 読み取り結果 → 保存。貼り付け（プレビュー付き）と初期ログ取り込みの両方で使う。
-import { parseLog, KNOWN_PARTS, MEAL_SLOTS } from './parser.js';
+import { parseLog, KNOWN_PARTS, MEAL_SLOTS, parseCardio } from './parser.js';
 import { SEED_LOG } from './seed-log.js';
 import { uid, fmtNum } from './util.js';
 import { fmtSets, groupKey, kindOf } from './stats.js';
@@ -19,7 +19,7 @@ export function workoutFromRecord(r, id, source) {
   };
 }
 export function cardioFromRecord(r, id, source) {
-  return { id, date: r.date, kind: r.kind, incline: r.incline, speed: r.speed, sec: r.sec, kcal: r.kcal ?? null, memo: '', raw: r.raw, review: r.review ? [...r.review] : null, source };
+  return { id, date: r.date, kind: r.kind, incline: r.incline, speed: r.speed, speedRange: r.speedRange || null, sec: r.sec, kcal: r.kcal ?? null, memo: '', raw: r.raw, review: r.review ? [...r.review] : null, source };
 }
 
 const sameSets = (a, b) => JSON.stringify(a.map(s => [s.w, s.reps, s.sec, s.n || 1, s.side || null, !!s.q])) === JSON.stringify(b.map(s => [s.w, s.reps, s.sec, s.n || 1, s.side || null, !!s.q]));
@@ -299,5 +299,20 @@ export async function convertDraxAll(store) {
   const changed = [];
   for (const e of store.workoutList()) { const n = convertDraxSets(e); if (n) changed.push(n); }
   if (changed.length) await store.putWorkouts(changed);
+  return changed.length;
+}
+
+// 有酸素の速度「8:00」「10:00」＝時速8・10（「6:00〜10:00」は6〜10で変化）として読み直し、速度の要確認を外す。
+// 速度以外（時間の書き方など）の要確認は残す。
+export async function fixCardioSpeeds(store) {
+  const changed = [];
+  for (const c of store.cardioList()) {
+    if (!c.review?.some(x => x.startsWith('速度'))) continue;
+    const content = String(c.raw || '').normalize('NFKC').replace(/^.*?\d{1,2}\/\d{1,2}\s*:/, '');
+    const r = parseCardio(content);
+    const rest = c.review.filter(x => !x.startsWith('速度'));
+    changed.push({ ...c, speed: c.speed ?? r.speed, speedRange: c.speedRange ?? r.speedRange ?? null, review: rest.length ? rest : null });
+  }
+  if (changed.length) await store.putCardios(changed);
   return changed.length;
 }

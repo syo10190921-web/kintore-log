@@ -164,11 +164,15 @@ export function parseCardio(content) {
   if (/階段/.test(c)) kind = 'stairs';
   else if (/傾斜|トレッドミル|ウォーキング|歩き|ラン|ジョグ|走/.test(c)) kind = 'treadmill';
   else if (/バイク/.test(c)) kind = 'bike';
-  let incline = null, speed = null, sec = null, m;
+  let incline = null, speed = null, speedRange = null, sec = null, m;
   if ((m = c.match(/傾斜\s*(\d+(?:\.\d+)?)/))) incline = Number(m[1]);
   if ((m = c.match(/速度\s*([\d.:~\-]+)/))) {
     const s = m[1];
+    const v = (x) => Number(x.replace(/:00$/, ''));
+    let r;
     if (/^\d+(\.\d+)?$/.test(s)) speed = Number(s);
+    else if (/^\d+:00$/.test(s)) speed = v(s);            // 「8:00」は時速8（ユーザーの書き方）
+    else if ((r = s.match(/^(\d+(?:\.\d+)?(?::00)?)[~\-](\d+(?:\.\d+)?(?::00)?)$/))) speedRange = [v(r[1]), v(r[2])]; // 「6:00〜10:00」は時速6〜10で変化
     else issues.push(`速度「${s}」の表記が曖昧（時速か時間表記か不明）`);
   }
   if ((m = c.match(/階段\s*([\d.:]+\s*分(?:\s*\d+\s*秒)?)/))) sec = parseDuration(m[1], issues);
@@ -177,7 +181,7 @@ export function parseCardio(content) {
   let kcal = null;
   if ((m = c.match(/(\d+(?:\.\d+)?)\s*(?:kcal|cal|キロカロリー)/i))) kcal = Number(m[1]);
   const ok = incline != null || speed != null || sec != null || issues.length > 0;
-  return { ok, kind, incline, speed, sec, kcal, issues };
+  return { ok, kind, incline, speed, speedRange, sec, kcal, issues };
 }
 
 // ---------- 食事チェック ----------

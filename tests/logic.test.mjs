@@ -41,7 +41,7 @@ test('取り込み結果の件数', async () => {
   const r = s.importReport;
   console.log(r.counts, r.detail, 'uncertain', r.uncertainEntries);
   assert.equal(r.detail['体重'].imported, 27);
-  assert.ok(r.counts.review >= 14);
+  assert.equal(r.detail['有酸素'].review, 3); assert.equal(r.detail['有酸素'].imported, 25);
   assert.equal(r.counts.skipped, 4);
 });
 
@@ -214,4 +214,24 @@ test('kg（?）＝DRAXのlb表記 → kgに換算して比較対象に', async (
   await commitPlan(s, plan);
   const nw = s.workoutList().find(e => e.exercise === 'ラットプルダウン' && e.date === '2026-12-02');
   assert.deepEqual([nw.machine, nw.sets[0].w, nw.sets[0].q], ['DRAX', 18.1, false]);
+});
+
+test('有酸素の速度 8:00→8・10:00→10（要確認を外す）', async () => {
+  const { fixCardioSpeeds } = await import('../js/apply.js');
+  const s = new Store(memoryBackend()); await s.load();
+  const { SEED_LOG } = await import('../js/seed-log.js');
+  // 旧版の読み取り（速度が要確認）を再現してから直す
+  await importSeed(s);
+  const old = s.cardioList().map(c => c.raw.includes('速度8:00') || c.raw.includes('速度10:00') || c.raw.includes('6:00') ? { ...c, speed: null, speedRange: null, review: [`速度「x」の表記が曖昧（時速か時間表記か不明）`, ...(c.review || []).filter(x => !x.startsWith('速度'))] } : c);
+  await s.putCardios(old);
+  const n = await fixCardioSpeeds(s);
+  assert.equal(n, 8);
+  const get = (d) => s.cardioList().find(c => c.date === d);
+  assert.equal(get('2026-09-30').speed, 8); assert.equal(get('2026-09-30').review, null);
+  assert.equal(get('2026-05-14').speed, 10);
+  assert.equal(get('2026-08-27').speed, 6);
+  assert.deepEqual(get('2026-05-25').speedRange, [6, 10]);
+  assert.deepEqual(get('2026-05-22').review, ['時間「分44秒」の分が欠けている']); // 時間の要確認は残る
+  assert.equal(s.cardioList().filter(c => c.review?.length).length, 3);
+  assert.equal(await fixCardioSpeeds(s), 0);
 });

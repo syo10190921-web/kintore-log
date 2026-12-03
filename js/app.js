@@ -1,7 +1,7 @@
 // 起動
 import { ctx, render, installEvents, toast } from './core.js';
 import { Store, idbBackend } from './store.js';
-import { importSeed, convertDraxAll } from './apply.js';
+import { importSeed, convertDraxAll, fixCardioSpeeds } from './apply.js';
 import { SEED_VERSION } from './seed-log.js';
 import { KNOWN_PARTS } from './parser.js';
 import { installChartHandlers } from './charts.js';
@@ -49,6 +49,12 @@ async function boot() {
     const n = await convertDraxAll(ctx.store);
     ctx.store.settings.draxFixed = 1; await ctx.store.saveSettings();
     if (n) { await render(); toast(`「kg（?）」の記録${n}件を、DRAXのlb表記としてkgに換算しました`); }
+  }
+  // 有酸素の速度「8:00」＝時速8 として要確認を外す（一度だけ）
+  if (!ctx.store.settings.cardioSpeedFixed) {
+    const n = await fixCardioSpeeds(ctx.store);
+    ctx.store.settings.cardioSpeedFixed = 1; await ctx.store.saveSettings();
+    if (n && !seeded) { await render(); toast(`有酸素${n}件の速度（8:00→8 など）を直し、要確認から外しました`); }
   }
   // 過去ログが新しい版になっていたら、増えた分だけ追加する（取り込み済み・記録済みのものは重複させない）
   if ((ctx.store.settings.seedVersion || 1) < SEED_VERSION) {
