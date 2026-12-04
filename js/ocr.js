@@ -28,7 +28,8 @@ async function getWorker() {
 // 白黒にして、暗い背景（ダークモードのスクショ）なら反転、小さい画像は拡大
 async function prepare(file) {
   const bmp = await createImageBitmap(file);
-  const scale = bmp.width < 900 ? 2 : 1;
+  const long = Math.max(bmp.width, bmp.height);
+  const scale = bmp.width < 900 ? 2 : long > 2600 ? 2600 / long : 1; // 小さい画像は拡大、大きい写真は読み取りやすい大きさに
   const c = document.createElement('canvas');
   c.width = bmp.width * scale; c.height = bmp.height * scale;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -38,11 +39,20 @@ async function prepare(file) {
   let sum = 0, n = 0;
   for (let i = 0; i < d.length; i += 4 * 37) { sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; }
   const invert = sum / n < 110;
-  for (let i = 0; i < d.length; i += 4) {
+  // 白黒にして、写真の暗い・薄い部分のコントラストを広げる（明るさの上下1%を切って伸ばす）
+  const hist = new Array(256).fill(0); const ys = new Uint8ClampedArray(d.length / 4);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
     let y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     if (invert) y = 255 - y;
-    d[i] = d[i + 1] = d[i + 2] = y;
+    ys[j] = y; hist[ys[j]]++;
   }
+  const total = ys.length; let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > total * 0.01) { lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > total * 0.01) { hi = v; break; } }
+  // ほぼ白い画面（スクショ）などで明るさの幅が狭いときは、伸ばすと文字が消えるので伸ばさない
+  if (hi - lo < 80) { lo = 0; hi = 255; }
+  const span = Math.max(1, hi - lo);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { const y = (ys[j] - lo) * 255 / span; d[i] = d[i + 1] = d[i + 2] = y; }
   g.putImageData(img, 0, 0);
   return c;
 }

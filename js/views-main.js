@@ -4,6 +4,7 @@ import { esc, fmtNum, fmtDate, fmtSec, round, uid } from './util.js';
 import { weightPoints, nutrition, hasOpenReview, targetsForPart, suggestPart, fmtSets, progressTarget } from './stats.js';
 import { parseSetLine } from './parser.js';
 import { pickMenu, suggestRotation, COACH } from './coach.js';
+import { stepsBanner, stepsGuideHtml } from './steps.js';
 import { openReviews, resolveProposal, importSeed } from './apply.js';
 
 const KIND_LABEL = { treadmill: 'トレッドミル', stairs: '階段', bike: 'バイク', other: '有酸素' };
@@ -67,6 +68,7 @@ route(/^\/$/, () => {
     ${recent.length ? recent.map(e => entryHtml(e)).join('') : '<div class="muted">まだ記録がありません</div>'}
   </section>
 
+  ${stepsBanner()}
   ${reviews.length ? `<a class="notice warn tap" style="display:block" href="#/review">要確認が <b>${reviews.length}件</b> あります（取り込んだ記録のうち、推測で確定しなかったもの）›</a>` : ''}
 
   <section class="card" aria-label="今日の食事チェック">
@@ -203,6 +205,7 @@ route(/^\/settings$/, () => {
       <label class="field"><span>その他</span><input type="number" inputmode="numeric" value="${s.defaultRest}" data-change="set-num" data-key="defaultRest"></label>
     </div>
   </section>
+  <section class="card"><h2>ヘルスケアの歩数を取り込む</h2>${stepsGuideHtml()}</section>
   <section class="card"><h2>バックアップ（写真を含む）</h2>
     <p class="small muted">端末を変えるときは、書き出したファイルを新しい端末で「復元」してください。記録はこの端末のブラウザ内に保存されています。iPhoneでは「ホーム画面に追加」して使うと消えにくくなります。</p>
     <div class="stack">

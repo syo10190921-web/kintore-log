@@ -72,11 +72,11 @@ export async function photoFlow(file, date, slot) {
   const blob = await resizeImage(file);
   const id = uid('ph');
   await ctx.store.putPhoto({ id, date, slot, type: blob.type || 'image/jpeg', blob, createdAt: Date.now() });
-  openFoodPicker({ date, slot, photo: blob });
+  openFoodPicker({ date, slot, photo: blob, ocrSource: file }); // 文字の読み取りは元の大きさの写真で
 }
 
 const CHIPS = ['', ...CHAIN_NAMES, '推定', '自分の登録'];
-export function openFoodPicker({ date, slot, photo = null }) {
+export function openFoodPicker({ date, slot, photo = null, ocrSource = null }) {
   const st = { date, slot, q: '', chain: '', qty: 1, ocr: null, label: null, sugg: [], added: 0 };
   const ov = document.createElement('div');
   ov.className = 'sheet-bg';
@@ -88,7 +88,7 @@ export function openFoodPicker({ date, slot, photo = null }) {
       <input type="date" value="${date}" data-f="date" style="width:auto;min-height:36px;padding:4px 8px">
       <select data-f="slot" style="width:auto;min-height:36px;padding:4px 8px">${MEAL_SLOTS.map(s => `<option value="${s.id}" ${s.id === slot ? 'selected' : ''}>${SLOT_LABEL[s.id]}</option>`).join('')}</select>
     </div>
-    ${url ? `<img src="${url}" alt="食事の写真" class="food-photo"><div class="ocr small muted">写真の文字を読み取り中…（メニュー表や栄養成分表示が写っていれば候補に出します）</div>` : ''}
+    ${url ? `<img src="${url}" alt="食事の写真" class="food-photo"><div class="ocr small muted">写真の文字を読み取り中…（栄養成分表示が写っていれば自動で記録します）</div><div class="auto"></div>` : ''}
     <div class="sugg"></div>
     <input type="search" placeholder="お店やメニュー名で検索（例：すき家 牛丼、しょうが焼）" data-f="q" style="margin-top:8px">
     <button class="btn sm" style="margin-top:6px" data-ptable>🥚 たんぱく質早見表から選ぶ（鶏むね・卵・納豆など）</button>
@@ -126,6 +126,16 @@ export function openFoodPicker({ date, slot, photo = null }) {
     if (t === ov || t.closest('[data-close]')) { ov.remove(); if (url) URL.revokeObjectURL(url); render(); return; }
     const chip = t.closest('[data-chain]');
     if (chip) { st.chain = chip.dataset.chain; ov.querySelectorAll('[data-chain]').forEach(c => c.classList.toggle('on', c === chip)); draw(); return; }
+    if (t.closest('[data-undo-auto]') && st.autoItem) {
+      const { date: d, slot: sl } = st.autoWhere;
+      await removeFoodFromMeal(d, sl, st.autoItem.id); st.autoItem = null;
+      $('.auto').innerHTML = '<div class="notice warn" style="margin-top:8px">自動の記録を取り消しました</div>'; return;
+    }
+    if (t.closest('[data-double]') && st.autoItem) {
+      const it = st.autoItem;
+      await addFoodToMeal(st.autoWhere.date, st.autoWhere.slot, { name: '栄養成分表示（写真）2個目', chain: it.chain, src: 'label', kcal: it.kcal, p: it.p, f: it.f, c: it.c }, 1);
+      t.closest('[data-double]').textContent = '2個目も記録しました'; t.closest('[data-double]').disabled = true; return;
+    }
     if (t.closest('[data-ptable]')) { import('./protein-table.js').then(m => m.openProteinTable({ date: st.date, slot: st.slot })); return; }
     const q = t.closest('[data-qty]');
     if (q) { st.qty = Number(q.dataset.qty); ov.querySelectorAll('[data-qty]').forEach(c => c.classList.toggle('on', c === q)); return; }
@@ -152,13 +162,22 @@ export function openFoodPicker({ date, slot, photo = null }) {
     }
   });
   if (photo) {
-    import('./ocr.js').then(({ ocrImage }) => ocrImage(photo)).then((text) => {
+    import('./ocr.js').then(({ ocrImage }) => ocrImage(ocrSource || photo)).then(async (text) => {
       st.sugg = suggestFromText(text, custom());
       const lab = readLabel(text);
-      if (lab) st.label = { name: '写真の栄養成分表示', chain: lab.calc.length ? `写真から読み取り（${lab.calc.join('・')}はカロリーからの計算値）` : '写真から読み取り', src: 'label', kcal: lab.kcal ?? 0, p: lab.p ?? 0, f: lab.f ?? 0, c: lab.c ?? 0 };
       const el = $('.ocr');
+      if (lab && lab.p != null) {
+        // 栄養成分表示が読めたら、確認なしでそのまま記録（取り消しできる）
+        const notes = [lab.basis, lab.calc.length ? `${lab.calc.join('・')}はカロリーからの計算値` : ''].filter(Boolean).join('・');
+        const food = { name: '栄養成分表示（写真）', chain: notes || '写真から読み取り', src: 'label', kcal: lab.kcal, p: lab.p, f: lab.f, c: lab.c };
+        const item = await addFoodToMeal(st.date, st.slot, food, 1);
+        st.autoItem = item; st.autoWhere = { date: st.date, slot: st.slot };
+        $('.auto').innerHTML = `<div class="notice good" style="margin-top:8px">✅ 栄養成分表示を読み取って、${SLOT_LABEL[st.slot]}に自動で記録しました<br><b>P ${fmtNum(lab.p)}g・F ${lab.f != null ? fmtNum(lab.f) + 'g' : '—'}・C ${lab.c != null ? fmtNum(lab.c) + 'g' : '—'}・${lab.kcal != null ? fmtNum(lab.kcal, 0) + 'kcal' : '—'}</b>${notes ? `<div class="tiny">${esc(notes)}</div>` : ''}<div class="row wrap" style="margin-top:6px"><button class="btn sm" data-undo-auto>取り消す</button><button class="btn sm" data-double>2個（2袋）食べた</button></div></div>`;
+        if (el) el.textContent = '数字が写真と違うときは「取り消す」を押して、下の「自分で入力」で直してください。';
+      } else if (el) {
+        el.textContent = st.sugg.length ? '写真の文字から候補を見つけました。合っていれば「追加」を押してください。' : '写真から栄養成分表示やメニュー名は読み取れませんでした。下で検索して選んでください。';
+      }
       if (el) {
-        el.textContent = st.sugg.length || st.label ? '写真の文字から候補を見つけました。合っていれば「追加」を押してください。' : '写真からメニュー名は読み取れませんでした。下で検索して選んでください。';
         if (text.trim()) el.insertAdjacentHTML('afterend', `<details class="tiny muted"><summary>読み取った文字</summary><pre class="raw ocr-raw">${esc(text)}</pre></details>`);
       }
       draw();

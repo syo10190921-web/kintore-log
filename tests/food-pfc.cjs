@@ -24,16 +24,12 @@ const BASE = process.env.BASE || 'http://localhost:8080/';
   await closeSheet();
   console.log('✔ 写真のメニュー名から候補（やよい軒 チキン南蛮定食）→ 昼食に追加');
 
-  // 2) 栄養成分表示の写真 → 数値を読み取り
+  // 2) 栄養成分表示の写真 → 自動で記録
   await p.setInputFiles('section[aria-label="今日の食事チェック"] input[data-change=food-photo]', labelImg);
-  await p.waitForFunction(() => /成分表示/.test(document.querySelector('.sheet .sugg')?.textContent || ''), null, { timeout: 120000 });
-  console.log('読み取った文字:', JSON.stringify(await p.textContent('.sheet .ocr-raw')));
-  const sg = await p.textContent('.sheet .sugg');
-  assert.match(sg, /P 23\.1g・F 12g・C (55\.2|56\.2)g・425kcal/);
-  const cVal = Number(sg.match(/C ([\d.]+)g/)[1]);
-  await p.click('.sheet .sugg [data-add="s:0"]'); await p.waitForTimeout(300);
+  await p.waitForSelector('.sheet .auto .notice', { timeout: 120000 });
+  assert.match(await p.textContent('.sheet .auto'), /自動で記録しました[\s\S]*P 23\.1g・F 12g・C (55\.2|56\.2)g・425kcal/);
   await closeSheet();
-  console.log('✔ 栄養成分表示の数字を読み取って追加');
+  console.log('✔ 栄養成分表示の数字を読み取って自動で記録');
 
   // 3) 検索して量×2で追加
   await p.evaluate(() => { location.hash = '#/body'; }); await p.waitForTimeout(400);
@@ -55,7 +51,7 @@ const BASE = process.env.BASE || 'http://localhost:8080/';
   // 5) その日の記録に反映
   await p.evaluate(() => { location.hash = '#/day/2026-12-02'; }); await p.waitForTimeout(500);
   const main = await p.textContent('main');
-  assert.match(main, /チキン南蛮定食/); assert.match(main, /写真の栄養成分表示/); assert.match(main, /牛丼（並盛） ×2/); assert.match(main, /近所の定食屋 唐揚げ定食/); assert.doesNotMatch(main, /唐揚げ定食 ×2/);
+  assert.match(main, /チキン南蛮定食/); assert.match(main, /栄養成分表示（写真）/); assert.match(main, /牛丼（並盛） ×2/); assert.match(main, /近所の定食屋 唐揚げ定食/); assert.doesNotMatch(main, /唐揚げ定食 ×2/);
   const pfc = await p.textContent('[data-testid=pfc]');
   console.log('PFC表示:', pfc.trim()); console.log(await p.$$eval('.food-item', els => els.map(e => e.textContent.replace(/\s+/g, ' '))));
   // チキン南蛮 27.6 + 表示 23.1 + すき家牛丼並 21.7×2 + 35 = 129.1

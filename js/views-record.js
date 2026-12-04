@@ -127,6 +127,7 @@ route(/^\/day\/(\d{4}-\d{2}-\d{2})$/, (m) => {
 
   <section class="card"><h2>歩数</h2>
     <input type="number" inputmode="numeric" placeholder="未記録" value="${day.steps ?? ''}" data-change="day-field" data-date="${date}" data-f="steps">
+    <div class="row wrap" style="margin-top:6px">${day.stepsSource === 'health' ? '<span class="badge good">ヘルスケアから取り込み</span>' : ''}<button class="btn sm" data-act="steps-clip">📋 ヘルスケアの歩数を取り込む</button><a class="small" href="#/settings">自動取り込みの設定</a></div>
     ${photosHtml(date, 'steps')}
   </section>
 

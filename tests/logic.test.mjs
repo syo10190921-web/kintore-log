@@ -235,3 +235,16 @@ test('有酸素の速度 8:00→8・10:00→10（要確認を外す）', async (
   assert.equal(s.cardioList().filter(c => c.review?.length).length, 3);
   assert.equal(await fixCardioSpeeds(s), 0);
 });
+
+test('歩数の取り込み（ショートカットのURL・クリップボードの文字）と栄養成分表示の読み取り', async () => {
+  const { parseStepsText } = await import('../js/stepsparse.js');
+  const { readLabel } = await import('../js/foodsearch.js');
+  if (parseStepsText) {
+    assert.deepEqual(parseStepsText('https://x/#/steps?d=2026-12-03&n=8,234'), [{ date: '2026-12-03', steps: 8234 }]);
+    assert.deepEqual(parseStepsText('?s=2026-12-02:7012,2026-12-03:8234').map(x => x.steps), [7012, 8234]);
+    assert.deepEqual(parseStepsText('2026/12/3 9876歩'), [{ date: '2026-12-03', steps: 9876 }]);
+  }
+  const l = readLabel('栄養成分表示（100g当たり）エネルギー 120kcal たんぱく質 24.0g 脂質 1.5g 炭水化物 0.5g 内容量 110g');
+  assert.deepEqual([l.p, l.kcal], [26.4, 132]);
+  assert.equal(readLabel('たんぱく質 23.19\nエネルギー 425kcal').p, 23.1);
+});

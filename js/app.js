@@ -9,6 +9,7 @@ import './views-main.js';
 import './views-record.js';
 import './views-data.js';
 import './views-food.js';
+import './steps.js';
 
 async function boot() {
   installEvents();

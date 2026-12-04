@@ -81,16 +81,27 @@ export function suggestFromText(text, custom = []) {
 
 // 栄養成分表示（ラベル）の数字を読む
 export function readLabel(text) {
-  const s = String(text || '').normalize('NFKC').replace(/\s+/g, '');
+  let s = String(text || '').normalize('NFKC').replace(/\s+/g, '')
+    .replace(/kca[l1I|]/gi, 'kcal').replace(/[ｇ]/g, 'g')
+    .replace(/(\d+\.\d)9(?=[^\dg]|$)/g, '$1g'); // 「23.1g」の g が 9 に読まれたとき（23.19 → 23.1g）
   const g = (re) => { const m = s.match(re); return m ? Number(m[1]) : null; };
   const r = {
     kcal: g(/(?:エネルギー|熱量)[:：]?(\d+(?:\.\d+)?)kcal/i) ?? g(/(\d+(?:\.\d+)?)kcal/i),
     // 読み取りで1文字崩れても拾えるように（例：「炭水化物」→「静水化物」）
-    p: g(/(?:たんぱく質|タンパク質|蛋白質|ぱく質|パク質)[:：]?(\d+(?:\.\d+)?)g/),
+    p: g(/(?:たんぱく質|タンパク質|蛋白質|ぱく質|パク質|白質|プロテイン)[:：]?(\d+(?:\.\d+)?)g/),
     f: g(/(?:脂質|脂肪)[:：]?(\d+(?:\.\d+)?)g/),
     c: g(/(?:水化物|炭水化|化物)[:：]?(\d+(?:\.\d+)?)g/) ?? g(/糖質[:：]?(\d+(?:\.\d+)?)g/),
   };
   if (r.p == null && r.kcal == null) return null;
+  // 「100g当たり」の表示で内容量が分かれば、1袋（1個）あたりに直す
+  r.basis = '';
+  const per100 = /100(?:g|ml)(?:当たり|あたり|当り)/.test(s);
+  const net = g(/内容量[:：]?(\d+(?:\.\d+)?)(?:g|ml)/);
+  if (per100 && net) {
+    const f = net / 100;
+    for (const k of ['kcal', 'p', 'f', 'c']) if (r[k] != null) r[k] = Math.round(r[k] * f * 10) / 10;
+    r.basis = `100gあたりの表示を内容量${net}gぶんに換算`;
+  } else if (per100) r.basis = '100gあたりの値（食べた量が違えば量を調整してください）';
   // 1つだけ読めなかったときは、エネルギー＝4×P＋9×F＋4×C から計算で補う（計算値として表示）
   r.calc = [];
   if (r.c == null && r.kcal != null && r.p != null && r.f != null) { r.c = Math.max(0, Math.round((r.kcal - 4 * r.p - 9 * r.f) / 4 * 10) / 10); r.calc.push('炭水化物'); }
