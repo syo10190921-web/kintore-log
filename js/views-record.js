@@ -6,7 +6,7 @@ import { previousFor, fmtSets, compareEntries, kindOf, isComparable, groupLabel,
 import { buildPlan, commitPlan, undoCommit } from './apply.js';
 import { cleanOcrText } from './ocr-clean.js';
 import { mealItemsHtml } from './views-food.js';
-import { cardioText } from './views-main.js';
+import { cardioText, pfcCard } from './views-main.js';
 
 const numOrNull = (v) => { const s = String(v ?? '').trim().replace(/,/g, ''); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
 
@@ -106,6 +106,8 @@ route(/^\/day\/(\d{4}-\d{2}-\d{2})$/, (m) => {
     <button class="btn block primary" style="margin-top:10px" data-act="go" data-to="#/entry/new?date=${date}">＋ 種目を追加</button>
     ${st.photosFor(date, 'workout').length ? photosHtml(date, 'workout') : ''}
   </section>
+
+  ${pfcCard(date, { title: date === ctx.today() ? '今日のPFC' : 'この日のPFC' })}
 
   <section class="card"><h2>食事チェック</h2>${checklistHtml(date)}</section>
 

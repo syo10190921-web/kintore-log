@@ -452,21 +452,21 @@ on('target-clear', async (el) => {
 on('home-ocr', (el) => { const f = el.files?.[0]; el.value = ''; if (!f) return; ctx.ui.pendingOcr = f; go('#/paste'); });
 
 // ---------- 今日のPFC（ホームの上の方） ----------
-function pfcCard(today) {
+export function pfcCard(today, { title = '今日のPFC' } = {}) {
   const st = ctx.store;
   const day = st.day(today) || { date: today };
   const n = nutrition(day, st.settings.checklist);
-  const lw = latestWeight();
+  const lw = weightPoints(st.dayList().filter(d => d.date <= today)).at(-1) || null;
   const pT = st.settings.proteinTarget || (lw ? Math.round(lw.w * 1.6) : null);
   const kT = st.settings.kcalTarget || null;
   const bar = (v, t) => t ? `<div class="pfc-bar"><i style="width:${Math.min(100, Math.round(v / t * 100))}%"></i></div>` : '';
   const tile = (label, v, unit, known, partial, t, tLabel) => `<div class="pfc-tile">
       <div class="tiny muted">${label}</div>
-      <div class="pfc-val">${known ? fmtNum(v, unit === 'kcal' ? 0 : 1) : '—'}<span class="u">${unit}</span></div>
+      <div class="pfc-val">${known ? `${fmtNum(v, unit === 'kcal' ? 0 : 1)}<span class="u">${unit}</span>` : '—'}</div>
       ${t ? `${bar(known ? v : 0, t)}<div class="tiny ${known && v >= t ? '' : 'muted'}">${known && v >= t ? `目標${fmtNum(t, 0)}${unit} 達成` : `目標${fmtNum(t, 0)}${unit}・あと${fmtNum(t - (known ? v : 0), unit === 'kcal' ? 0 : 1)}${unit}`}</div>` : (partial ? '<div class="tiny muted">分かる分だけ</div>' : '')}
     </div>`;
-  return `<section class="card" aria-label="今日のPFC">
-    <h2>今日のPFC <span class="right muted">${n.proteinPartial || n.kcalPartial || n.fatPartial || n.carbPartial ? '記録済み分の合計' : ''}</span></h2>
+  return `<section class="card" aria-label="${title}">
+    <h2>${title} <span class="right muted">${n.proteinPartial || n.kcalPartial || n.fatPartial || n.carbPartial ? '記録済み分の合計' : ''}</span></h2>
     ${n.any ? `<div class="pfc-grid">
       ${tile('たんぱく質 P', n.protein, 'g', true, n.proteinPartial, pT, st.settings.proteinTarget ? '' : '（体重×1.6）')}
       ${tile('脂質 F', n.fat, 'g', n.fatKnown > 0, n.fatPartial)}
@@ -476,6 +476,6 @@ function pfcCard(today) {
     <p class="tiny muted" style="margin:6px 0 0">${st.settings.proteinTarget ? '' : 'たんぱく質の目標は体重×1.6g（「目標を変える」で設定できます）。'}${n.proteinPartial || n.kcalPartial ? '数字が分からない項目（ナッツ・味噌汁など）は合計に入っていません。' : ''}</p>
     ${n.dup.map(d => `<div class="notice warn" style="margin-top:8px">⚠ チェックリストのプロテインと、食事欄「${esc(d.text)}」が重複しているかもしれません。<div class="row wrap" style="margin-top:6px"><button class="btn sm" data-act="dup-exclude" data-date="${today}" data-slot="${d.slot}">食事欄を集計から除外</button><button class="btn sm" data-act="dup-ok" data-date="${today}" data-slot="${d.slot}">別物なので両方集計</button></div></div>`).join('')}`
     : '<div class="muted small">まだ食事の記録がありません。下の食事チェックや「📷 写真からPFC」で記録すると、ここに合計が出ます。</div>'}
-    <div class="row" style="margin-top:8px"><a class="small" href="#/day/${today}">食事の内訳を見る ›</a><span class="spacer"></span><a class="small" href="#/body">目標を変える ›</a></div>
+    <div class="row" style="margin-top:8px">${location.hash.startsWith('#/day/') ? '' : `<a class="small" href="#/day/${today}">食事の内訳を見る ›</a>`}<span class="spacer"></span><a class="small" href="#/body">目標を変える ›</a></div>
   </section>`;
 }
