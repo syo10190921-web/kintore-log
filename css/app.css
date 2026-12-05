@@ -275,3 +275,11 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .ptbl .pbig { font-size: 16px; color: var(--good); }
 .ptbl .btn { white-space: nowrap; padding: 0 8px; }
 .ptbl td:first-child { min-width: 7em; }
+
+.pfc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 560px) { .pfc-grid { grid-template-columns: repeat(4, 1fr); } }
+.pfc-tile { background: var(--surface-2); border-radius: 12px; padding: 8px 6px; min-width: 0; }
+.pfc-val { font-size: 26px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.pfc-val .u { font-size: 12px; margin-left: 1px; font-weight: 600; }
+.pfc-bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 2px; }
+.pfc-bar i { display: block; height: 100%; background: var(--good); border-radius: 3px; }
