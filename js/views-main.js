@@ -40,7 +40,7 @@ route(/^\/$/, () => {
   ${targetCard(today)}
   ${pfcCard(today)}
   <section class="card" aria-label="今日の食事チェック">
-    <h2>今日の食事チェック <span class="right muted">タップで保存</span></h2>
+    <h2>今日の食事チェック <span class="right muted">${ctx.ui.clEdit ? '編集中' : 'タップで保存'}</span></h2>
     <div class="grid2" style="margin-bottom:8px">
       <label class="btn filebtn">📷 写真からPFC<input type="file" accept="image/*" data-change="food-photo"></label>
       <button class="btn" data-act="ptable">🥚 たんぱく質早見表</button>
@@ -240,9 +240,10 @@ on('cl', async (el) => {
   it[k] = k === 'label' ? el.value : (el.value.trim() === '' ? null : Number(el.value));
   await ctx.store.saveSettings(); toast('保存しました');
 });
-on('cl-add', async () => {
-  const v = document.getElementById('cl-new').value.trim();
-  if (!v) return;
+on('cl-add', async (el) => {
+  const inp = el.parentElement.querySelector('input');
+  const v = (inp?.value || '').trim();
+  if (!v) { toast('追加する項目の名前を入れてください'); return; }
   ctx.store.settings.checklist.push({ id: uid('ck'), label: v, protein: null, kcal: null });
   await ctx.store.saveSettings(); toast(`「${v}」を追加しました`); ctx.ui.scrollTo = window.scrollY; render();
 });

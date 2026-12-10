@@ -283,3 +283,10 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; backgr
 .pfc-val .u { font-size: 12px; margin-left: 1px; font-weight: 600; }
 .pfc-bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 2px; }
 .pfc-bar i { display: block; height: 100%; background: var(--good); border-radius: 3px; }
+
+.cl-edit-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cl-edit-row .mini { min-width: 36px; min-height: 40px; }
+.cl-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
+.cl-nums input { padding: 6px 4px; font-size: 14px; text-align: center; min-height: 38px; }
+.cl-num { display: block; }
+.cl-num span { display: block; font-size: 10px; color: var(--muted); text-align: center; margin-bottom: 2px; }

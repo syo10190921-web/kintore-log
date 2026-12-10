@@ -203,13 +203,34 @@ export function checklistHtml(date) {
   const s = ctx.store.settings;
   const day = ctx.store.day(date);
   const checks = day?.checks || {};
-  return `<div class="checklist">${s.checklist.map(it => `
+  if (ctx.ui.clEdit) {
+    const num = (it, i, k, ph, mode) => `<label class="cl-num"><span>${ph}</span><input type="number" inputmode="${mode}" placeholder="不明" value="${it[k] ?? ''}" data-change="cl" data-i="${i}" data-k="${k}" aria-label="${ph}"></label>`;
+    return `<div class="cl-edit">
+      <p class="tiny muted" style="margin:0 0 6px">数字が分かるものだけ入れてください（空欄は「不明」）。変更はその場で保存されます。項目を消しても過去のチェックは残ります。</p>
+      ${s.checklist.map((it, i) => `<div class="cl-edit-row">
+        <div class="row"><input type="text" value="${esc(it.label)}" data-change="cl" data-i="${i}" data-k="label" aria-label="項目名" style="flex:1">
+          <button class="mini" data-act="cl-move" data-i="${i}" data-dir="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mini" data-act="cl-move" data-i="${i}" data-dir="1" aria-label="下へ" ${i === s.checklist.length - 1 ? 'disabled' : ''}>↓</button><button class="mini" data-act="cl-del" data-i="${i}" aria-label="削除">×</button></div>
+        <div class="cl-nums">${num(it, i, 'protein', 'たんぱく質g', 'decimal')}${num(it, i, 'kcal', 'kcal', 'numeric')}${num(it, i, 'fat', '脂質g', 'decimal')}${num(it, i, 'carb', '炭水化物g', 'decimal')}</div>
+      </div>`).join('')}
+      <div class="row" style="margin-top:8px"><input type="text" placeholder="追加する項目（例：卵2個、オートミール30g）"><button class="btn" data-act="cl-add">追加</button></div>
+      <button class="btn primary block" style="margin-top:10px" data-act="cl-edit">完了</button>
+    </div>`;
+  }
+  return `<div class="row" style="justify-content:flex-end;margin:-4px 0 6px"><button class="btn sm" data-act="cl-edit">✏️ 項目を編集</button></div>
+  <div class="checklist">${s.checklist.map(it => `
     <div class="check ${checks[it.id] ? 'on' : ''}" role="checkbox" aria-checked="${!!checks[it.id]}" data-act="toggle-check" data-date="${date}" data-id="${it.id}">
       <span class="box">✓</span><span class="lbl">${esc(it.label)}</span>
       <span class="p">${it.protein ? `P ${fmtNum(it.protein)}g` : ''}</span>
       <button class="info" data-act="food-info" data-id="${it.id}" aria-label="${esc(it.label)}の効能">ⓘ</button>
     </div>`).join('')}</div>`;
 }
+on('cl-edit', () => { ctx.ui.clEdit = !ctx.ui.clEdit; ctx.ui.scrollTo = window.scrollY; render(); });
+on('cl-move', async (el) => {
+  const cl = ctx.store.settings.checklist; const i = Number(el.dataset.i), j = i + Number(el.dataset.dir);
+  if (j < 0 || j >= cl.length) return;
+  [cl[i], cl[j]] = [cl[j], cl[i]];
+  await ctx.store.saveSettings(); ctx.ui.scrollTo = window.scrollY; render();
+});
 on('food-info', (el) => {
   const it = ctx.store.settings.checklist.find(c => c.id === el.dataset.id);
   if (!it) return;
